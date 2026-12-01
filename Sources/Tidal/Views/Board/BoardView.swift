@@ -129,7 +129,7 @@ struct BoardColumn: View {
                 .fill(Color.primary.opacity(targeted ? 0.08 : 0.03))
         }
         .dropDestination(for: String.self) { ids, _ in
-            TaskOps.move(ids, to: project, section: section, in: context)
+            return TaskOps.move(ids, to: project, section: section, in: context)
         } isTargeted: { inside in
             withAnimation(.tidal) { targeted = inside }
         }

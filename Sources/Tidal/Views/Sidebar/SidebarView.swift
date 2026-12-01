@@ -283,16 +283,14 @@ struct ProjectRow: View {
             .padding(.vertical, 6)
             .background {
                 RoundedRectangle(cornerRadius: theme.cornerRadius * 0.7, style: .continuous)
-                    .fill(selected ? theme.accentColor.opacity(0.14)
-                          : targeted ? theme.accentColor.opacity(0.2)
-                          : Color.primary.opacity(hovering ? 0.05 : 0))
+                    .fill(rowFill(selected: selected))
             }
             .contentShape(.rect)
             .onTapGesture { app.destination = .project(project.persistentModelID) }
             .onHover { hovering = $0 }
             .draggable("project:" + project.uuid.uuidString)
             .dropDestination(for: String.self) { items, _ in
-                handleDrop(items)
+                return handleDrop(items)
             } isTargeted: { targeted = $0 }
             .contextMenu {
                 Button("Edit Project…") { app.openProjectEditor(project) }
@@ -327,6 +325,12 @@ struct ProjectRow: View {
                 }
             }
         }
+    }
+
+    private func rowFill(selected: Bool) -> Color {
+        if selected { return theme.accentColor.opacity(0.14) }
+        if targeted { return theme.accentColor.opacity(0.2) }
+        return Color.primary.opacity(hovering ? 0.05 : 0)
     }
 
     /// Tasks dropped here move into the project. A project dropped here is placed just above it
@@ -378,7 +382,7 @@ struct TaskDropTarget: ViewModifier {
                     .fill(theme.accentColor.opacity(targeted ? 0.22 : 0))
             }
             .dropDestination(for: String.self) { items, _ in
-                action(items.filter { !$0.hasPrefix("project:") })
+                return action(items.filter { !$0.hasPrefix("project:") })
             } isTargeted: { targeted = $0 }
     }
 }

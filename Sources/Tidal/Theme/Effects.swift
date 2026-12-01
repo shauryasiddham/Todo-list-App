@@ -25,19 +25,28 @@ struct ConfettiBurst: View {
 
     @State private var fired = false
 
+    private func vector(_ i: Int) -> CGSize {
+        let angle: Double = Double(i) / Double(count) * 2 * Double.pi + Double(i % 3) * 0.2
+        let distance: Double = Double(spread) * (0.7 + 0.3 * Double((i * 7) % 5) / 4)
+        return CGSize(width: cos(angle) * distance, height: sin(angle) * distance + 8)
+    }
+
+    private func particle(_ i: Int) -> some View {
+        let v = vector(i)
+        let even = i.isMultiple(of: 2)
+        return RoundedRectangle(cornerRadius: 1.5)
+            .fill(colors[i % colors.count])
+            .frame(width: even ? 5 : 3, height: even ? 3 : 6)
+            .rotationEffect(.degrees(fired ? Double(i * 47) : 0))
+            .offset(fired ? v : .zero)
+            .opacity(fired ? 0 : 1)
+            .scaleEffect(fired ? 0.6 : 1)
+    }
+
     var body: some View {
         ZStack {
             ForEach(0..<count, id: \.self) { i in
-                let angle = Double(i) / Double(count) * 2 * .pi + Double(i % 3) * 0.2
-                let distance = spread * (0.7 + 0.3 * CGFloat((i * 7) % 5) / 4)
-                RoundedRectangle(cornerRadius: 1.5)
-                    .fill(colors[i % colors.count])
-                    .frame(width: i.isMultiple(of: 2) ? 5 : 3, height: i.isMultiple(of: 2) ? 3 : 6)
-                    .rotationEffect(.degrees(fired ? Double(i * 47) : 0))
-                    .offset(x: fired ? CGFloat(cos(angle)) * distance : 0,
-                            y: fired ? CGFloat(sin(angle)) * distance + 8 : 0)
-                    .opacity(fired ? 0 : 1)
-                    .scaleEffect(fired ? 0.6 : 1)
+                particle(i)
             }
         }
         .allowsHitTesting(false)
@@ -74,13 +83,20 @@ struct GoalCelebration: View {
         let x: Double, speed: Double, drift: Double, size: Double, spin: Double, hue: Int
     }
 
-    private let pieces: [Piece] = (0..<90).map { i in
-        Piece(x: Double((i * 37) % 100) / 100,
-              speed: 0.55 + Double((i * 13) % 40) / 100,
-              drift: Double((i * 29) % 21 - 10) / 100,
-              size: 5 + Double(i % 5),
-              spin: Double((i * 53) % 360),
-              hue: i % 6)
+    private let pieces: [Piece] = GoalCelebration.makePieces()
+
+    private static func makePieces() -> [Piece] {
+        var result: [Piece] = []
+        result.reserveCapacity(90)
+        for i in 0..<90 {
+            let x: Double = Double((i * 37) % 100) / 100
+            let speed: Double = 0.55 + Double((i * 13) % 40) / 100
+            let drift: Double = Double((i * 29) % 21 - 10) / 100
+            let size: Double = 5 + Double(i % 5)
+            let spin: Double = Double((i * 53) % 360)
+            result.append(Piece(x: x, speed: speed, drift: drift, size: size, spin: spin, hue: i % 6))
+        }
+        return result
     }
 
     var body: some View {

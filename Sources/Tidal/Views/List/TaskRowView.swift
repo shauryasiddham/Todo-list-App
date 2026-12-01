@@ -109,7 +109,7 @@ struct TaskRowView: View {
                 .themedSurface(theme)
         }
         .dropDestination(for: String.self) { ids, _ in
-            TaskOps.move(ids, before: task, in: context)
+            return TaskOps.move(ids, before: task, in: context)
         }
         .contextMenu { TaskContextMenu(task: task) }
     }

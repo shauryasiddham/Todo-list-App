@@ -154,7 +154,7 @@ struct SectionHeaderView: View {
             RoundedRectangle(cornerRadius: 6).fill(theme.accentColor.opacity(targeted ? 0.12 : 0))
         }
         .dropDestination(for: String.self) { ids, _ in
-            TaskOps.move(ids, to: section.project, section: section, in: context)
+            return TaskOps.move(ids, to: section.project, section: section, in: context)
         } isTargeted: { targeted = $0 }
     }
 
