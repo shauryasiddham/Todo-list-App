@@ -21,8 +21,8 @@ final class QuickAddParserTests: XCTestCase {
         let p = parser.parse("Buy coffee beans")
         XCTAssertEqual(p.title, "Buy coffee beans")
         XCTAssertNil(p.dueDate)
-        XCTAssertNil(p.groupTag)
-        XCTAssertEqual(p.priority, 0)
+        XCTAssertNil(p.projectTag)
+        XCTAssertEqual(p.priority, 4)
         XCTAssertTrue(p.tokens.isEmpty)
     }
 
@@ -41,9 +41,9 @@ final class QuickAddParserTests: XCTestCase {
         XCTAssertEqual(p.title, "Gym")
         XCTAssertEqual(p.dueDate, date(2026, 12, 2, 7, 0))
         XCTAssertTrue(p.hasTime)
-        XCTAssertEqual(p.groupTag, "health")
+        XCTAssertEqual(p.projectTag, "health")
         XCTAssertEqual(p.priority, 2)
-        XCTAssertEqual(p.tokens.map(\.kind), [.date, .date, .group, .priority])
+        XCTAssertEqual(p.tokens.map(\.kind), [.date, .date, .project, .priority])
         XCTAssertEqual(p.tokens.map(\.text), ["tomorrow", "7am", "#health", "!2"])
     }
 
@@ -51,7 +51,7 @@ final class QuickAddParserTests: XCTestCase {
         let p = parser.parse("!1 #Work at 3:30pm finish the deck on friday")
         XCTAssertEqual(p.title, "finish the deck")
         XCTAssertEqual(p.dueDate, date(2026, 12, 4, 15, 30))
-        XCTAssertEqual(p.groupTag, "Work")
+        XCTAssertEqual(p.projectTag, "Work")
         XCTAssertEqual(p.priority, 1)
     }
 
@@ -189,20 +189,20 @@ final class QuickAddParserTests: XCTestCase {
 
     // MARK: Groups & priority
 
-    func testGroupWithPunctuation() {
+    func testProjectWithPunctuation() {
         let p = parser.parse("ship it #side-project,")
-        XCTAssertEqual(p.groupTag, "side-project")
+        XCTAssertEqual(p.projectTag, "side-project")
         XCTAssertEqual(p.title, "ship it")
     }
 
     func testHashAloneIsTitle() {
-        XCTAssertNil(parser.parse("item # 4").groupTag)
+        XCTAssertNil(parser.parse("item # 4").projectTag)
         XCTAssertEqual(parser.parse("item # 4").title, "item # 4")
     }
 
-    func testOnlyFirstGroupIsUsed() {
+    func testOnlyFirstProjectIsUsed() {
         let p = parser.parse("x #a #b")
-        XCTAssertEqual(p.groupTag, "a")
+        XCTAssertEqual(p.projectTag, "a")
         XCTAssertEqual(p.title, "x #b")
     }
 
@@ -211,7 +211,8 @@ final class QuickAddParserTests: XCTestCase {
         XCTAssertEqual(parser.parse("x !3").priority, 3)
         XCTAssertEqual(parser.parse("x !!!").priority, 1)
         XCTAssertEqual(parser.parse("x !!").priority, 2)
-        XCTAssertEqual(parser.parse("x !4").priority, 0)
+        XCTAssertEqual(parser.parse("x !4").priority, 4)
+        XCTAssertEqual(parser.parse("x !4").title, "x !4")
         XCTAssertEqual(parser.parse("wow!").title, "wow!")
     }
 

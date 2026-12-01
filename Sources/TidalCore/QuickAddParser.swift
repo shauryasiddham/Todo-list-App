@@ -3,18 +3,20 @@ import Foundation
 /// What a recognised piece of quick-add text means.
 public enum TokenKind: Sendable, Equatable {
     case date
-    case group
+    case project
+    case section
     case priority
+    case recurrence
 }
 
-/// A recognised span of the input (e.g. `tomorrow 7pm`, `#health`, `!1`).
+/// A recognised span of the input (e.g. `tomorrow 7pm`, `#Work`, `p1`, `every mon`).
 public struct ParsedToken: Sendable, Equatable {
     public let kind: TokenKind
     public let range: Range<String.Index>
     public let text: String
 }
 
-/// The result of parsing a quick-add line such as `Gym tomorrow 7am #health !2`.
+/// The result of parsing a quick-add line such as `Call mom every sun 6pm #Personal p1`.
 public struct ParsedTask: Sendable, Equatable {
     /// The task title with every recognised token removed.
     public var title: String
@@ -22,26 +24,35 @@ public struct ParsedTask: Sendable, Equatable {
     public var dueDate: Date?
     /// Whether `dueDate` carries a meaningful time of day.
     public var hasTime: Bool
-    /// The group tag as typed, without the leading `#`.
-    public var groupTag: String?
-    /// 0 = none, 1 = highest, 2 = medium, 3 = low.
+    /// The project tag as typed, without the leading `#`.
+    public var projectTag: String?
+    /// The section tag as typed, without the leading `/`.
+    public var sectionTag: String?
+    /// Todoist-style: 1 = highest (red) … 4 = none.
     public var priority: Int
+    /// A repeating schedule, e.g. "every mon".
+    public var recurrence: RecurrenceRule?
     /// The recognised spans, in input order.
     public var tokens: [ParsedToken]
 
-    public static let empty = ParsedTask(title: "", dueDate: nil, hasTime: false, groupTag: nil, priority: 0, tokens: [])
+    public static let empty = ParsedTask(
+        title: "", dueDate: nil, hasTime: false, projectTag: nil, sectionTag: nil,
+        priority: 4, recurrence: nil, tokens: []
+    )
 }
 
-/// Parses natural-language task input.
+/// Parses natural-language task input, Todoist style.
 ///
 /// Understands:
 /// - Dates: `today`, `tonight`, `tomorrow`/`tmrw`, weekdays (`fri`, `friday`, `next fri`, `this fri`),
 ///   `weekend`, `next week`, `next month`, `in 3 days`, `in a week`, `in 2 months`,
 ///   `dec 5`, `5 dec`, `december 5th`, `5th of december`, optionally followed by a year.
 /// - Times: `7am`, `7 pm`, `7:30pm`, `19:30`, `noon`.
+/// - Recurrence: `every day`, `every weekday`, `every mon`, `every mon and thu`, `every other week`,
+///   `every 2 weeks`, `every month`, `every 15th`, `every year`, `daily`, `weekly`, `monthly`.
 /// - Connectors before a date/time are swallowed: `on fri`, `by friday`, `at 7pm`, `due tomorrow`.
-/// - Groups: `#work`, `#side-project`.
-/// - Priority: `!1` (highest), `!2`, `!3`, or `!!!` / `!!`.
+/// - Projects `#work`, sections `/meetings`.
+/// - Priority: `p1`…`p4` (also `!1`…`!3`, `!!!`, `!!`).
 public struct QuickAddParser: Sendable {
     public var calendar: Calendar
     public var now: Date
@@ -57,8 +68,10 @@ public struct QuickAddParser: Sendable {
 
         var day: Date?
         var time: Clock?
-        var groupTag: String?
-        var priority = 0
+        var projectTag: String?
+        var sectionTag: String?
+        var priority: Int?
+        var recurrence: RecurrenceRule?
         var consumed = [Bool](repeating: false, count: words.count)
         var tokens: [ParsedToken] = []
 
@@ -72,17 +85,31 @@ public struct QuickAddParser: Sendable {
         while i < words.count {
             let word = words[i]
 
-            if groupTag == nil, let tag = Self.groupTag(word.raw) {
-                groupTag = tag
-                consume(i, 1, as: .group)
+            if projectTag == nil, let tag = Self.tag(word.raw, prefix: "#") {
+                projectTag = tag
+                consume(i, 1, as: .project)
                 i += 1
                 continue
             }
 
-            if priority == 0, let p = Self.priority(word.raw) {
+            if sectionTag == nil, let tag = Self.tag(word.raw, prefix: "/") {
+                sectionTag = tag
+                consume(i, 1, as: .section)
+                i += 1
+                continue
+            }
+
+            if priority == nil, let p = Self.priority(word.raw) {
                 priority = p
                 consume(i, 1, as: .priority)
                 i += 1
+                continue
+            }
+
+            if recurrence == nil, let match = RecurrenceRule.match(words, at: i) {
+                recurrence = match.rule
+                consume(i, match.length, as: .recurrence)
+                i += match.length
                 continue
             }
 
@@ -118,6 +145,11 @@ public struct QuickAddParser: Sendable {
             .map { words[$0].raw }
             .joined(separator: " ")
 
+        // A repeating task with no explicit day starts on its first occurrence.
+        if day == nil, let recurrence {
+            day = recurrence.firstOccurrence(onOrAfter: today, calendar: calendar)
+        }
+
         var dueDate: Date?
         var hasTime = false
         if let time {
@@ -138,8 +170,10 @@ public struct QuickAddParser: Sendable {
             title: title,
             dueDate: dueDate,
             hasTime: hasTime,
-            groupTag: groupTag,
-            priority: priority,
+            projectTag: projectTag,
+            sectionTag: sectionTag,
+            priority: priority ?? 4,
+            recurrence: recurrence,
             tokens: tokens
         )
     }
@@ -148,8 +182,8 @@ public struct QuickAddParser: Sendable {
 
     static let connectors: Set<String> = ["on", "by", "at", "due", "@"]
 
-    static func groupTag(_ raw: String) -> String? {
-        guard raw.hasPrefix("#") else { return nil }
+    static func tag(_ raw: String, prefix: Character) -> String? {
+        guard raw.first == prefix else { return nil }
         let body = String(raw.dropFirst()).trimmingTrailing(Word.trailingPunctuation)
         guard !body.isEmpty,
               body.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" })
@@ -157,11 +191,13 @@ public struct QuickAddParser: Sendable {
         return body
     }
 
+    /// Todoist priorities: p1 (highest) … p4 (none).
     static func priority(_ raw: String) -> Int? {
         switch raw.lowercased().trimmingTrailing(",;.") {
-        case "!1", "!!!": return 1
-        case "!2", "!!": return 2
-        case "!3": return 3
+        case "p1", "!1", "!!!": return 1
+        case "p2", "!2", "!!": return 2
+        case "p3", "!3": return 3
+        case "p4": return 4
         default: return nil
         }
     }

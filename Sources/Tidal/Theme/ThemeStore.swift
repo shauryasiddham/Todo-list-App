@@ -1,0 +1,157 @@
+import AppKit
+import Observation
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Holds the built-in and custom themes and which one is active. Persists to UserDefaults as JSON.
+@MainActor
+@Observable
+final class ThemeStore {
+    private(set) var customThemes: [Theme] = []
+    var selectedID: UUID {
+        didSet { UserDefaults.standard.set(selectedID.uuidString, forKey: Self.selectedKey) }
+    }
+
+    private static let customKey = "customThemes"
+    private static let selectedKey = "selectedTheme"
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: Self.customKey),
+           let themes = try? JSONDecoder().decode([Theme].self, from: data) {
+            customThemes = themes
+        }
+        let stored = UserDefaults.standard.string(forKey: Self.selectedKey).flatMap(UUID.init(uuidString:))
+        selectedID = stored ?? Theme.glassLight.id
+    }
+
+    var allThemes: [Theme] { Theme.presets + customThemes }
+
+    var current: Theme {
+        allThemes.first { $0.id == selectedID } ?? .glassLight
+    }
+
+    /// Edits to a built-in theme are saved as a new custom copy, so presets stay pristine.
+    func update(_ theme: Theme) {
+        if theme.isBuiltIn {
+            var copy = theme
+            copy.id = UUID()
+            copy.isBuiltIn = false
+            copy.name = "\(theme.name) (Custom)"
+            customThemes.append(copy)
+            selectedID = copy.id
+        } else if let index = customThemes.firstIndex(where: { $0.id == theme.id }) {
+            customThemes[index] = theme
+        }
+        save()
+    }
+
+    @discardableResult
+    func duplicate(_ theme: Theme) -> Theme {
+        var copy = theme
+        copy.id = UUID()
+        copy.isBuiltIn = false
+        copy.name = "\(theme.name) Copy"
+        customThemes.append(copy)
+        selectedID = copy.id
+        save()
+        return copy
+    }
+
+    func delete(_ theme: Theme) {
+        guard !theme.isBuiltIn else { return }
+        customThemes.removeAll { $0.id == theme.id }
+        if selectedID == theme.id { selectedID = Theme.glassLight.id }
+        save()
+    }
+
+    // MARK: Import / export (.tidaltheme = JSON)
+
+    func export(_ theme: Theme) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(theme.name).tidaltheme"
+        panel.allowedContentTypes = [.json]
+        panel.allowsOtherFileTypes = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if let data = try? encoder.encode(theme) { try? data.write(to: url) }
+    }
+
+    func importTheme() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json, UTType(filenameExtension: "tidaltheme") ?? .json]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url,
+              let data = try? Data(contentsOf: url),
+              var theme = try? JSONDecoder().decode(Theme.self, from: data) else { return }
+        theme.id = UUID()
+        theme.isBuiltIn = false
+        customThemes.append(theme)
+        selectedID = theme.id
+        save()
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(customThemes) {
+            UserDefaults.standard.set(data, forKey: Self.customKey)
+        }
+    }
+}
+
+// MARK: - Background & glass
+
+/// The full-window backdrop: a solid colour, a gradient, or a blurred photo.
+struct ThemedBackground: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ZStack {
+            switch theme.backgroundKind {
+            case .solid:
+                (theme.backgroundColors.first?.color ?? .clear)
+            case .gradient:
+                LinearGradient(
+                    colors: theme.backgroundColors.map(\.color),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            case .image:
+                if let path = theme.backgroundImagePath, let image = NSImage(contentsOfFile: path) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .blur(radius: theme.backgroundBlur)
+                        .overlay(Color.black.opacity(theme.backgroundDim))
+                        .clipped()
+                } else {
+                    (theme.backgroundColors.first?.color ?? .clear)
+                }
+            }
+        }
+        .ignoresSafeArea()
+    }
+}
+
+extension View {
+    /// Surfaces (cards, panels, popovers) follow the theme's glass setting.
+    @ViewBuilder
+    func themedSurface(_ theme: Theme, radius: CGFloat? = nil, interactive: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius ?? theme.cornerRadius, style: .continuous)
+        switch theme.glass {
+        case .off:
+            self
+                .background(Color(nsColor: .controlBackgroundColor).opacity(0.92), in: shape)
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.08)))
+        case .subtle:
+            self
+                .background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.06)))
+        case .full:
+            if interactive {
+                self.glassEffect(.regular.interactive(), in: shape)
+            } else {
+                self.glassEffect(.regular, in: shape)
+            }
+        }
+    }
+}

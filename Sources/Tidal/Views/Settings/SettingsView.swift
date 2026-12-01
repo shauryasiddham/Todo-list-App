@@ -1,0 +1,454 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct SettingsView: View {
+    @Environment(ThemeStore.self) private var themes
+
+    var body: some View {
+        TabView {
+            Tab("Themes", systemImage: "paintpalette") { ThemeSettings() }
+            Tab("Views", systemImage: "list.bullet.rectangle") { ViewSettings() }
+            Tab("Sidebar", systemImage: "sidebar.left") { SidebarSettings() }
+            Tab("Effects", systemImage: "sparkles") { EffectsSettings() }
+            Tab("Productivity", systemImage: "flame") { ProductivitySettings() }
+            Tab("Updates", systemImage: "arrow.down.circle") { UpdateSettings() }
+        }
+        .frame(width: 720, height: 600)
+        .environment(\.theme, themes.current)
+        .tint(themes.current.accentColor)
+    }
+}
+
+// MARK: - Themes
+
+struct ThemeSettings: View {
+    @Environment(ThemeStore.self) private var store
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            // Theme gallery
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(store.allThemes) { theme in
+                        ThemeSwatch(theme: theme, selected: theme.id == store.selectedID)
+                            .onTapGesture { withAnimation(.tidal) { store.selectedID = theme.id } }
+                            .contextMenu {
+                                Button("Duplicate") { store.duplicate(theme) }
+                                Button("Export…") { store.export(theme) }
+                                if !theme.isBuiltIn {
+                                    Button("Delete", role: .destructive) { store.delete(theme) }
+                                }
+                            }
+                    }
+                    HStack {
+                        Button("New from current") { store.duplicate(store.current) }
+                        Button("Import…") { store.importTheme() }
+                    }
+                    .controlSize(.small)
+                    .padding(.top, 6)
+                }
+                .padding(14)
+            }
+            .frame(width: 210)
+            .background(Color.primary.opacity(0.03))
+
+            ThemeEditor(theme: store.current) { store.update($0) }
+        }
+    }
+}
+
+struct ThemeSwatch: View {
+    let theme: Theme
+    let selected: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(LinearGradient(colors: theme.backgroundColors.map(\.color), startPoint: .topLeading, endPoint: .bottomTrailing))
+                Circle().fill(theme.accent.color).frame(width: 12, height: 12)
+            }
+            .frame(width: 44, height: 32)
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.12)))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(theme.name).font(.system(size: 12, weight: .semibold, design: theme.font.design))
+                Text(theme.isBuiltIn ? "Built-in" : "Custom").font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(6)
+        .background(RoundedRectangle(cornerRadius: 10).fill(selected ? theme.accent.color.opacity(0.18) : .clear))
+        .contentShape(.rect)
+    }
+}
+
+/// Edits a theme live. Changing a built-in theme saves a custom copy automatically.
+struct ThemeEditor: View {
+    let theme: Theme
+    let save: (Theme) -> Void
+
+    private func binding<T>(_ keyPath: WritableKeyPath<Theme, T>) -> Binding<T> {
+        Binding(
+            get: { theme[keyPath: keyPath] },
+            set: { value in
+                var copy = theme
+                copy[keyPath: keyPath] = value
+                save(copy)
+            }
+        )
+    }
+
+    private func colorBinding(_ index: Int) -> Binding<Color> {
+        Binding(
+            get: { index < theme.backgroundColors.count ? theme.backgroundColors[index].color : .white },
+            set: { value in
+                var copy = theme
+                while copy.backgroundColors.count <= index { copy.backgroundColors.append(CodableColor(hex: 0xFFFFFF)) }
+                copy.backgroundColors[index] = CodableColor(value)
+                save(copy)
+            }
+        )
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                ThemePreview(theme: theme)
+                    .frame(height: 150)
+                    .listRowInsets(EdgeInsets())
+                if !theme.isBuiltIn {
+                    TextField("Name", text: binding(\.name))
+                } else {
+                    Text("Editing a built-in theme saves your changes as a new custom theme.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            Section("Colours") {
+                Picker("Appearance", selection: binding(\.appearance)) {
+                    ForEach(Theme.Appearance.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                ColorPicker("Accent", selection: Binding(
+                    get: { theme.accentColor },
+                    set: { var c = theme; c.accent = CodableColor($0); save(c) }
+                ), supportsOpacity: false)
+            }
+
+            Section("Background") {
+                Picker("Style", selection: binding(\.backgroundKind)) {
+                    ForEach(Theme.BackgroundKind.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                switch theme.backgroundKind {
+                case .solid:
+                    ColorPicker("Colour", selection: colorBinding(0), supportsOpacity: false)
+                case .gradient:
+                    ColorPicker("Start", selection: colorBinding(0), supportsOpacity: false)
+                    ColorPicker("Middle", selection: colorBinding(1), supportsOpacity: false)
+                    if theme.backgroundColors.count > 2 {
+                        ColorPicker("End", selection: colorBinding(2), supportsOpacity: false)
+                        Button("Use two colours") {
+                            var c = theme; c.backgroundColors = Array(c.backgroundColors.prefix(2)); save(c)
+                        }
+                    } else {
+                        Button("Add a third colour") {
+                            var c = theme; c.backgroundColors.append(CodableColor(hex: 0xFDF2F8)); save(c)
+                        }
+                    }
+                case .image:
+                    HStack {
+                        Text(theme.backgroundImagePath.map { ($0 as NSString).lastPathComponent } ?? "No image")
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer()
+                        Button("Choose…", action: chooseImage)
+                    }
+                    Slider(value: binding(\.backgroundBlur), in: 0...60) { Text("Blur") }
+                    Slider(value: binding(\.backgroundDim), in: 0...0.7) { Text("Dim") }
+                }
+            }
+
+            Section("Material & shape") {
+                Picker("Glass", selection: binding(\.glass)) {
+                    ForEach(Theme.Glass.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Slider(value: binding(\.cornerRadius), in: 0...24, step: 1) {
+                    Text("Corner radius")
+                } minimumValueLabel: { Image(systemName: "square") } maximumValueLabel: { Image(systemName: "circle") }
+                Picker("Density", selection: binding(\.density)) {
+                    ForEach(Theme.Density.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Section("Type") {
+                Picker("Font", selection: binding(\.font)) {
+                    ForEach(Theme.FontChoice.allCases) { f in
+                        Text(f.title).font(.system(size: 13, design: f.design)).tag(f)
+                    }
+                }
+                Slider(value: binding(\.textScale), in: 0.85...1.3, step: 0.05) {
+                    Text("Text size")
+                } minimumValueLabel: { Image(systemName: "textformat.size.smaller") }
+                  maximumValueLabel: { Image(systemName: "textformat.size.larger") }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func chooseImage() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        // Copy into Application Support so the theme keeps working if the original moves.
+        let dir = URL.applicationSupportDirectory.appending(path: "Tidal/Backgrounds", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dest = dir.appending(path: UUID().uuidString + "." + url.pathExtension)
+        try? FileManager.default.copyItem(at: url, to: dest)
+        var c = theme
+        c.backgroundImagePath = FileManager.default.fileExists(atPath: dest.path) ? dest.path : url.path
+        save(c)
+    }
+}
+
+/// A miniature, live mock of the app in the edited theme.
+struct ThemePreview: View {
+    let theme: Theme
+
+    var body: some View {
+        ZStack {
+            ThemedBackground()
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(["Inbox", "Today", "Upcoming"], id: \.self) { item in
+                        HStack(spacing: 6) {
+                            Circle().fill(theme.accentColor.opacity(item == "Today" ? 1 : 0.35)).frame(width: 7, height: 7)
+                            Text(item).font(theme.scaled(11))
+                        }
+                    }
+                    Spacer()
+                }
+                .padding(10)
+                .frame(width: 100)
+                .themedSurface(theme)
+
+                VStack(alignment: .leading, spacing: theme.density.rowPadding) {
+                    Text("Today").font(theme.scaled(16, .bold))
+                    ForEach(Array(zip([1, 2, 4], ["Design review", "Call mom", "Water plants"])), id: \.1) { p, title in
+                        HStack(spacing: 8) {
+                            Circle().strokeBorder(Priority.color(p), lineWidth: 1.5).frame(width: 13, height: 13)
+                            Text(title).font(theme.scaled(12))
+                            Spacer()
+                            Text("Today").font(theme.scaled(10)).foregroundStyle(.green)
+                        }
+                    }
+                    Spacer()
+                }
+                .padding(12)
+                .themedSurface(theme)
+            }
+            .padding(12)
+        }
+        .environment(\.theme, theme)
+        .environment(\.colorScheme, theme.appearance.colorScheme ?? .light)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+// MARK: - Views
+
+struct ViewSettings: View {
+    @AppStorage(Prefs.showDescription) private var showDescription = true
+    @AppStorage(Prefs.showProject) private var showProject = true
+    @AppStorage(Prefs.showSubtaskCount) private var showSubtaskCount = true
+    @AppStorage(Prefs.showCommentCount) private var showCommentCount = true
+    @AppStorage(Prefs.defaultViewModeKey) private var defaultViewMode = ViewMode.list.rawValue
+    @AppStorage(Prefs.startPage) private var startPage = "today"
+
+    var body: some View {
+        Form {
+            Section("Task rows show") {
+                Toggle("Description preview", isOn: $showDescription)
+                Toggle("Project name", isOn: $showProject)
+                Toggle("Sub-task progress", isOn: $showSubtaskCount)
+                Toggle("Comment count", isOn: $showCommentCount)
+            }
+            Section("Defaults") {
+                Picker("New projects open as", selection: $defaultViewMode) {
+                    ForEach(ViewMode.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                Picker("Start page", selection: $startPage) {
+                    Text("Inbox").tag("inbox")
+                    Text("Today").tag("today")
+                    Text("Upcoming").tag("upcoming")
+                }
+            }
+            Section("Keyboard") {
+                LabeledContent("Quick add", value: "⌘N or Q")
+                LabeledContent("Search", value: "⌘K")
+                LabeledContent("Go to Inbox / Today / Upcoming", value: "⌘1 / ⌘2 / ⌘3")
+                LabeledContent("On a hovered task", value: "1–4 priority · T today · M tomorrow · E edit · Space done · ⌫ delete")
+                LabeledContent("List ↔ Board", value: "⇧⌘B")
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Sidebar
+
+struct SidebarSettings: View {
+    @AppStorage(Prefs.sidebarOrder) private var orderRaw = ""
+    @AppStorage(Prefs.sidebarHidden) private var hiddenRaw = ""
+
+    var body: some View {
+        let order = SidebarBlock.ordered(from: orderRaw)
+        let hidden = SidebarBlock.hidden(from: hiddenRaw)
+
+        Form {
+            Section {
+                List {
+                    ForEach(order) { block in
+                        HStack {
+                            Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
+                            Text(block.title)
+                            Spacer()
+                            Toggle("Show", isOn: Binding(
+                                get: { !hidden.contains(block) },
+                                set: { show in
+                                    var h = hidden
+                                    if show { h.remove(block) } else { h.insert(block) }
+                                    hiddenRaw = SidebarBlock.encode(h)
+                                }
+                            ))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                        }
+                    }
+                    .onMove { from, to in
+                        var o = order
+                        o.move(fromOffsets: from, toOffset: to)
+                        orderRaw = SidebarBlock.encode(o)
+                    }
+                }
+                .frame(height: 260)
+            } header: {
+                Text("Drag to reorder. Switch off what you don’t use.")
+            }
+            Button("Reset sidebar") {
+                orderRaw = ""
+                hiddenRaw = ""
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Effects
+
+struct EffectsSettings: View {
+    @AppStorage(Prefs.completionEffect) private var effect = CompletionEffect.confetti.rawValue
+    @AppStorage(Prefs.completionSound) private var sound = CompletionSound.pop.rawValue
+    @AppStorage(Prefs.haptics) private var haptics = true
+    @AppStorage(Prefs.celebrateGoal) private var celebrate = true
+    @AppStorage(Prefs.completionDelay) private var delay = 0.8
+
+    var body: some View {
+        Form {
+            Section("When you complete a task") {
+                Picker("Effect", selection: $effect) {
+                    ForEach(CompletionEffect.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                Picker("Sound", selection: $sound) {
+                    ForEach(CompletionSound.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .onChange(of: sound) { _, new in
+                    if let s = CompletionSound(rawValue: new) { Feedback.preview(s) }
+                }
+                Toggle("Trackpad haptic", isOn: $haptics)
+                LabeledContent("Linger before leaving") {
+                    HStack {
+                        Slider(value: $delay, in: 0...2.5, step: 0.1).frame(width: 200)
+                        Text(delay == 0 ? "Instant" : String(format: "%.1fs", delay))
+                            .monospacedDigit().foregroundStyle(.secondary).frame(width: 52, alignment: .trailing)
+                    }
+                }
+                Text("Click a lingering task again to undo.").font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Celebrations") {
+                Toggle("Confetti when you hit your daily goal", isOn: $celebrate)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Productivity
+
+struct ProductivitySettings: View {
+    @AppStorage(Prefs.karmaEnabled) private var enabled = true
+    @AppStorage(Prefs.dailyGoal) private var dailyGoal = 5
+    @AppStorage(Prefs.weeklyGoal) private var weeklyGoal = 25
+    @State private var daysOff = Prefs.daysOffValue
+
+    private let weekdays: [(Int, String)] = [(2, "Mon"), (3, "Tue"), (4, "Wed"), (5, "Thu"), (6, "Fri"), (7, "Sat"), (1, "Sun")]
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Show Karma & goals", isOn: $enabled)
+                Stepper("Daily goal: \(dailyGoal) tasks", value: $dailyGoal, in: 1...50)
+                Stepper("Weekly goal: \(weeklyGoal) tasks", value: $weeklyGoal, in: 1...300, step: 5)
+            }
+            Section("Days off (they don’t break your streak)") {
+                HStack {
+                    ForEach(weekdays, id: \.0) { day, name in
+                        Toggle(name, isOn: Binding(
+                            get: { daysOff.contains(day) },
+                            set: { on in
+                                if on { daysOff.insert(day) } else { daysOff.remove(day) }
+                                Prefs.setDaysOff(daysOff)
+                            }
+                        ))
+                        .toggleStyle(.button)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Updates
+
+struct UpdateSettings: View {
+    @Environment(Updater.self) private var updater
+    @AppStorage(Prefs.autoUpdates) private var autoUpdates = true
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Version", value: updater.currentVersion.description)
+                Toggle("Check for updates automatically", isOn: $autoUpdates)
+                    .onChange(of: autoUpdates) { _, on in
+                        if on { updater.startAutomaticChecks() } else { updater.stopAutomaticChecks() }
+                    }
+                HStack {
+                    if let last = updater.lastChecked {
+                        Text("Last checked \(last.formatted(.relative(presentation: .named)))").foregroundStyle(.secondary)
+                    } else {
+                        Text("Never checked").foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Check Now") { Task { await updater.check(userInitiated: true) } }
+                        .disabled(updater.phase == .checking)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}

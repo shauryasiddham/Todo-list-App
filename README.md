@@ -4,92 +4,75 @@
 
 <h1 align="center">Tidal</h1>
 
-<p align="center">A calm, fast, native to-do app for macOS 26. Liquid Glass, natural-language quick add, and a memory footprint measured in tens of megabytes, not hundreds.</p>
+<p align="center">A Todoist-style task manager for macOS 26 — Liquid Glass, deeply themeable, and a memory footprint in tens of megabytes, not hundreds.</p>
 
 ---
 
-## Why
+## What it is
 
-Electron-based task apps ship a whole Chromium browser and routinely sit at 300–700 MB of RAM.
-Tidal is pure SwiftUI + SwiftData: no web views, no bundled runtime, no network. It should idle around **30–50 MB**.
+Tidal is a **Todoist-style task manager**, rebuilt natively for macOS 26 with Liquid Glass. It's fully themeable and stays light at around 40–60 MB of RAM.
 
-## Features
+### Organise like Todoist
+- **Inbox, Today, Upcoming, Completed.**
+  - Today puts overdue tasks on top, with a one-click **Reschedule**.
+  - Upcoming has a **week strip** and a continuous day-by-day list. Drop a task on a day to move it there.
+- **Projects with sub-projects**, colours, favourites and archiving. Drag to reorder, and hold ⌥ while dropping to nest one project inside another.
+- **Sections** that you can collapse, rename, or drop tasks onto.
+- **List or Board view** for any project. In Board view, sections become columns of glass cards that you drag between.
+- **Sub-tasks** (shown with progress), **descriptions**, and **comments** (Markdown).
+- **Priorities P1–P4**, shown as a tinted checkbox ring.
+- **Recurring tasks**: completing one moves it to its next date, as in Todoist.
 
-- **Liquid Glass look**: floating glass sidebar, glass toolbar, and a floating glass quick-add bar. It follows light/dark mode automatically.
-- **Smart lists**:
-  - **Inbox**: tasks with no group and no date.
-  - **Today**: tasks due today, with overdue ones on top.
-  - **Upcoming**: grouped by day.
-  - **Anytime**: every open task.
-  - **Logbook**: completed tasks, grouped by day.
-- **Groups**: your own projects, each with a colour and SF Symbol, plus optional **sections** inside a group.
-- **Natural-language quick add**: type `Gym tomorrow 7am #health !2` and the date, group and priority are picked out live as chips while you type.
-- **Satisfying completion**: the circle fills with a spring and the trackpad gives a soft haptic tap. The task lingers about a second so you can click again to undo, then glides into the Logbook. The delay can be changed in Settings.
-- **Drag & drop**:
-  - Reorder tasks and groups.
-  - Drop tasks onto a group to file them, onto **Today**/**Upcoming** to schedule them, onto **Inbox** to unfile them, or onto **Logbook** to complete them.
-  - Drop onto a section header to move a task into that section.
-- **Inspector** (⌥⌘I): notes, date and time, group, section and priority.
-- **Undo everything** with ⌘Z.
-- **Accent colour of your choice** (Settings → Appearance): System, Ocean, Iris, Mint, Coral or Amber.
-- **Local only**: one SQLite file at `~/Library/Application Support/Tidal/Tidal.store`.
-
-## Quick-add syntax
+### Quick add that understands you
+Type naturally. Recognised parts are coloured *as you type*.
 
 | Type | Meaning |
 | --- | --- |
-| `today`, `tonight`, `tomorrow` / `tmrw` | that day (tonight = 8 PM) |
-| `fri`, `friday`, `this fri`, `next fri` | the coming Friday / the one after today |
-| `weekend`, `next week`, `next month` | Saturday / next Monday / the 1st |
-| `in 3 days`, `in a week`, `in 2 months` | relative dates |
-| `dec 5`, `5 dec`, `december 5th`, `5th of december 2027` | calendar dates (past dates roll to next year) |
-| `7am`, `7 pm`, `7:30pm`, `19:30`, `noon` | times; a bare time that has already passed means tomorrow |
-| `on` / `at` / `by` / `due` before any of the above | swallowed, so `meet bob on fri at 3pm` works |
-| `#work`, `#side-project` | file into a group (matches ignoring case and spaces, and creates the group if it doesn't exist) |
-| `!1` `!2` `!3` (or `!!!` `!!`) | priority high / medium / low |
+| `today`, `tomorrow`, `fri`, `next week`, `dec 5`, `in 3 days` | due date |
+| `7am`, `5:30pm`, `19:00`, `noon` | time |
+| `every day`, `every weekday`, `every mon and thu`, `every other week`, `every 15th`, `daily`, `monthly` | repeat |
+| `#Work` | project (it's created if it doesn't exist) |
+| `/Meetings` | section |
+| `p1` `p2` `p3` `p4` | priority |
 
-In the **Today** list, new tasks default to today. Inside a **group**, they default to that group.
+Example: `Call mom every sun 6pm #Personal p1`
 
-## Keyboard
+### Karma & productivity
+- Daily and weekly goals, a goal ring, streaks, and Karma levels from Beginner to Enlightened.
+- Charts of the last 7 days and last 4 weeks.
+- Days off that don't break your streak.
+- Optional confetti when you hit your goal.
 
+### Make it yours (Settings)
+- **Themes:**
+  - Presets: Glass Light, Glass Dark, Midnight, Aurora, Paper, Mono and Sakura.
+  - Or build your own: solid, gradient or **photo** background (with blur and dim), accent colour, glass level (off, frosted or Liquid Glass), font (SF, Rounded, New York serif or Mono), text size, corner radius, and density.
+  - Export and import themes as `.tidaltheme` files.
+- **Sidebar:** reorder or hide any block.
+- **Rows:** choose whether rows show the description, project, sub-task progress and comment count.
+- **Effects:**
+  - Completion animation: confetti, ripple, fade-and-slide, or none.
+  - Sound: Pop, Ding, Glass, Soft, or none.
+  - Trackpad haptic.
+  - How long a checked task lingers so you can undo.
+
+### Keyboard
 | Keys | Action |
 | --- | --- |
-| ⌘N | Focus quick add |
-| ↩ | Add the task |
-| Esc | Clear quick add, then leave it |
-| ⌘1 … ⌘5 | Inbox, Today, Upcoming, Anytime, Logbook |
-| ↑ ↓ | Move selection |
-| Space | Complete / un-complete the selected task |
-| ⌫ | Delete the selected task |
-| Double-click / ↩ on a task | Open it in the inspector |
-| ⌥⌘I | Toggle inspector |
-| ⇧⌘N | New group |
-| ⌘Z / ⇧⌘Z | Undo / redo |
-| ⌘, | Settings |
-| Tidal → Check for Updates… | Check right now |
+| ⌘N or `q` | Quick add |
+| ⌥⌘N | Add a task in the current list |
+| ⌘K or `/` | Search |
+| ⌘1–4, or `g` then `i` / `t` / `u` / `c` | Inbox, Today, Upcoming, Completed |
+| `1`–`4` | Set priority (on the hovered task) |
+| `t` / `m` | Due today / tomorrow (on the hovered task) |
+| `e` | Open the hovered task |
+| Space | Complete the hovered task |
+| ⌫ | Delete the hovered task |
+| ⇧⌘B | List ↔ Board |
+| ⇧⌘P | Productivity |
+| ⌘Z | Undo |
 
-## Build & run
-
-Requirements: **macOS 26 (Tahoe)** and **Xcode 26** (or its Command Line Tools).
-
-```bash
-git clone <this repo> && cd Todo-list-App
-./scripts/bundle.sh --install     # builds a release Tidal.app, installs to ~/Applications and opens it
-```
-
-Or open it in Xcode:
-
-```bash
-open Package.swift                # then pick the "Tidal" scheme and press ⌘R
-```
-
-CI (`.github/workflows/ci.yml`) builds the app and runs the tests on every push.
-
-Run the parser tests:
-
-```bash
-swift test
-```
+Try **Developer → Add Sample Data** to see it all filled in.
 
 ## Automatic updates
 
@@ -118,27 +101,26 @@ That tags the commit and pushes the tag. Then `.github/workflows/release.yml` bu
 ## Checking memory and smoothness
 
 1. Build with `./scripts/bundle.sh --install`.
-2. Use **Developer → Add 1,000 Sample Tasks** to stress it. **Remove Sample Tasks** cleans up afterwards.
+2. Use **Developer → Add 1,000 Stress-Test Tasks** to stress it. **Remove Sample Data** cleans up afterwards.
 3. Open **Activity Monitor** and look at Tidal's *Memory* column.
 4. For frame pacing, open the app in **Instruments → Animation Hitches** and scroll through *Anytime*.
 
 ## Project layout
 
 ```
-Package.swift
-Sources/
-  TidalCore/            Pure-Foundation logic, unit tested
-    QuickAddParser.swift    natural-language → title, date, time, #group, !priority
-    DueFormatter.swift      "Today", "Tomorrow", "Friday", "Dec 5" labels
-  Tidal/                The macOS app
-    TidalApp.swift          app, windows, menu commands
-    AppState.swift          selection, inspector, completion undo window
-    Model/                  SwiftData models, smart-list queries, sample data
-    Views/                  sidebar, list, rows, quick-add bar, inspector, settings
-    Design/Theme.swift      the shared spring, accents, group colours
-Tests/TidalCoreTests/   parser + formatter tests
-Resources/              Info.plist and the app icon
-scripts/bundle.sh       release build → signed .app bundle
+Sources/TidalCore/     quick-add parser, recurrence, Karma, version/update logic (unit tested)
+Sources/Tidal/
+  Model/               Project, TaskSection, TaskItem, TaskComment, CompletionLog (SwiftData)
+  Theme/               Theme model + presets, ThemeStore, prefs, effects & sounds
+  Views/Sidebar/       sidebar, project tree, editors, search
+  Views/List/          task rows, sections, composer rows, project screen
+  Views/Board/         board columns and cards
+  Views/Upcoming/      Today, Upcoming (week strip), Completed
+  Views/Detail/        task detail sheet
+  Views/Shared/        priority check, date chips, highlighting field, composer
+  Views/Productivity/  Karma chip and charts
+  Views/Settings/      theme editor and other settings
+  Updates/             GitHub Releases auto-updater
 ```
 
 ## Why it stays light
