@@ -4,6 +4,8 @@ struct SettingsView: View {
     @AppStorage(Prefs.accent) private var accent: AccentChoice = .system
     @AppStorage(Prefs.completionDelay) private var completionDelay = 0.9
     @AppStorage(Prefs.haptics) private var haptics = true
+    @AppStorage(Prefs.autoUpdates) private var autoUpdates = true
+    @Environment(Updater.self) private var updater
 
     var body: some View {
         Form {
@@ -58,6 +60,28 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Toggle("Trackpad haptic when checking", isOn: $haptics)
+            }
+
+            Section("Updates") {
+                LabeledContent("Version", value: updater.currentVersion.description)
+                Toggle("Check for updates automatically", isOn: $autoUpdates)
+                    .onChange(of: autoUpdates) { _, on in
+                        if on { updater.startAutomaticChecks() } else { updater.stopAutomaticChecks() }
+                    }
+                HStack {
+                    if let last = updater.lastChecked {
+                        Text("Last checked \(last.formatted(.relative(presentation: .named)))")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Never checked").foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Check Now") {
+                        Task { await updater.check(userInitiated: true) }
+                    }
+                    .disabled(updater.phase == .checking)
+                }
+                .font(.callout)
             }
 
             Section("Quick add") {

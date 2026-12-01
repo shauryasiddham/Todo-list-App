@@ -116,6 +116,13 @@ enum Prefs {
     static let completionDelay = "completionDelay"
     static let haptics = "haptics"
     static let showGroupOnRows = "showGroupOnRows"
+    static let autoUpdates = "autoCheckUpdates"
+    static let lastUpdateCheck = "lastUpdateCheck"
+    static let skippedVersion = "skippedVersion"
+
+    static var autoCheckUpdates: Bool {
+        UserDefaults.standard.object(forKey: autoUpdates) as? Bool ?? true
+    }
 
     static var completionDelaySeconds: Double {
         let v = UserDefaults.standard.object(forKey: completionDelay) as? Double

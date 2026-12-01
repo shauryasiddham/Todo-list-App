@@ -66,6 +66,7 @@ In the **Today** list, new tasks default to today. Inside a **group**, they defa
 | ⇧⌘N | New group |
 | ⌘Z / ⇧⌘Z | Undo / redo |
 | ⌘, | Settings |
+| Tidal → Check for Updates… | Check right now |
 
 ## Build & run
 
@@ -82,11 +83,37 @@ Or open it in Xcode:
 open Package.swift                # then pick the "Tidal" scheme and press ⌘R
 ```
 
+CI (`.github/workflows/ci.yml`) builds the app and runs the tests on every push.
+
 Run the parser tests:
 
 ```bash
 swift test
 ```
+
+## Automatic updates
+
+Tidal checks GitHub Releases at launch and once a day; that's one small request per check. When a newer version exists, a glass banner appears with **What's New**, **Later** (or **Skip This Version**) and **Update & Relaunch**. Updating:
+
+1. Downloads `Tidal.zip`.
+2. Verifies it against the published SHA-256 checksum and the code signature.
+3. Swaps the app in place and reopens it.
+
+Your tasks aren't touched: they live in Application Support, not inside the app.
+
+You can also use **Tidal → Check for Updates…** at any time. Turn automatic checks off in **Settings → Updates**.
+
+**Publishing a new version**
+
+```bash
+./scripts/release.sh 1.1.0
+```
+
+That tags the commit and pushes the tag. Then `.github/workflows/release.yml` builds Tidal.app on a macOS 26 runner and attaches `Tidal.zip` and its checksum to a new GitHub release. Every installed copy picks the release up within a day.
+
+> The updater reads releases anonymously, so **the repository must be public** (Settings → General → Danger Zone → Change visibility).
+> Updates only run in the bundled app (`build/Tidal.app` or the copy in `~/Applications`), never under `swift run` or Xcode.
+> Keep Tidal somewhere you can write to, such as `~/Applications`, so it can replace itself.
 
 ## Checking memory and smoothness
 

@@ -4,6 +4,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppState.self) private var app
+    @Environment(Updater.self) private var updater
     @Environment(\.modelContext) private var context
     @Environment(\.undoManager) private var undoManager
     @AppStorage(Prefs.accent) private var accent: AccentChoice = .system
@@ -18,13 +19,24 @@ struct RootView: View {
             SidebarView(selection: $app.selection, today: today)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
         } detail: {
-            if let selection = app.selection {
-                TaskListView(selection: selection, today: today)
-                    // A fresh view per list keeps each list's query small and its state separate.
-                    .id(selection)
-            } else {
-                ContentUnavailableView("Pick a list", systemImage: "sidebar.left")
+            Group {
+                if let selection = app.selection {
+                    TaskListView(selection: selection, today: today)
+                        // A fresh view per list keeps each list's query small and its state separate.
+                        .id(selection)
+                } else {
+                    ContentUnavailableView("Pick a list", systemImage: "sidebar.left")
+                }
             }
+            .overlay(alignment: .top) {
+                if updater.bannerVisible {
+                    UpdateBanner()
+                        .padding(.horizontal, 20)
+                        .padding(.top, 10)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(.tidal, value: updater.bannerVisible)
         }
         .tint(accent.color)
         .onAppear {
