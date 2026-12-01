@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -62,6 +63,52 @@ final class ThemeStore {
         customThemes.removeAll { $0.id == theme.id }
         if selectedID == theme.id { selectedID = Theme.glassLight.id }
         save()
+    }
+
+    // MARK: Per-project themes
+
+    static let autoKey = "auto"
+
+    /// The theme a project asks for, or the app theme.
+    func theme(for project: Project?) -> Theme {
+        guard let project, !project.themeKey.isEmpty else { return current }
+        if project.themeKey == Self.autoKey {
+            return autoTheme(color: project.color, seed: project.uuid)
+        }
+        if let id = UUID(uuidString: project.themeKey), let theme = allThemes.first(where: { $0.id == id }) {
+            return theme
+        }
+        return current
+    }
+
+    /// The app theme, re-tinted with a project's colour: accent becomes the colour and the
+    /// background becomes a soft wash of it. Keeps font, glass, shape and appearance.
+    func autoTheme(color: ProjectColor, seed: UUID) -> Theme {
+        var theme = current
+        theme.id = seed
+        theme.name = "\(color.title) (auto)"
+        theme.isBuiltIn = true
+        let base = CodableColor(color.color)
+        theme.accent = base
+        let isDark = theme.appearance == .dark
+            || (theme.appearance == .system && NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+        theme.backgroundKind = theme.backgroundKind == .image ? .image : .gradient
+        theme.backgroundColors = isDark
+            ? [Self.mix(base, with: CodableColor(hex: 0x0B0D14), 0.82),
+               Self.mix(base, with: CodableColor(hex: 0x0B0D14), 0.68),
+               Self.mix(base, with: CodableColor(hex: 0x12101F), 0.88)]
+            : [Self.mix(base, with: CodableColor(hex: 0xFFFFFF), 0.86),
+               Self.mix(base, with: CodableColor(hex: 0xFFFFFF), 0.93),
+               Self.mix(base, with: CodableColor(hex: 0xFFFFFF), 0.78)]
+        return theme
+    }
+
+    /// Linear blend: `amount` of `other`, the rest of `color`.
+    static func mix(_ color: CodableColor, with other: CodableColor, _ amount: Double) -> CodableColor {
+        let k = min(max(amount, 0), 1)
+        return CodableColor(r: color.r * (1 - k) + other.r * k,
+                            g: color.g * (1 - k) + other.g * k,
+                            b: color.b * (1 - k) + other.b * k)
     }
 
     // MARK: Import / export (.tidaltheme = JSON)

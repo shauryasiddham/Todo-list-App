@@ -7,6 +7,7 @@ struct TidalApp: App {
     @State private var app = AppState()
     @State private var updater = Updater()
     @State private var themes = ThemeStore()
+    @State private var layouts = LayoutStore()
     private let container = TidalStore.makeContainer()
 
     init() {
@@ -20,6 +21,7 @@ struct TidalApp: App {
                 .environment(app)
                 .environment(updater)
                 .environment(themes)
+                .environment(layouts)
                 .frame(minWidth: 820, minHeight: 520)
                 .onAppear {
                     NSApp.activate()
@@ -37,6 +39,7 @@ struct TidalApp: App {
                 .environment(app)
                 .environment(updater)
                 .environment(themes)
+                .environment(layouts)
         }
         .modelContainer(container)
     }
@@ -61,6 +64,8 @@ struct TidalCommands: Commands {
                 .keyboardShortcut("n", modifiers: [.command, .option])
             Button("New Project…") { app.openProjectEditor() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("New Project from Template…") { app.showTemplates = true }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
         }
 
         CommandMenu("Go") {

@@ -16,6 +16,7 @@ struct ProjectEditor: View {
     @State private var parentID: PersistentIdentifier?
     @State private var favorite = false
     @State private var viewMode: ViewMode = .list
+    @State private var themeKey = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -55,6 +56,11 @@ struct ProjectEditor: View {
             }
             .pickerStyle(.segmented)
 
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Theme").font(theme.smallFont).foregroundStyle(.secondary)
+                ProjectThemePicker(themeKey: $themeKey, color: color)
+            }
+
             Toggle("Add to favorites", isOn: $favorite)
 
             HStack {
@@ -70,7 +76,7 @@ struct ProjectEditor: View {
             }
         }
         .padding(22)
-        .frame(width: 400)
+        .frame(width: 440)
         .onAppear {
             if let project {
                 name = project.name
@@ -78,6 +84,7 @@ struct ProjectEditor: View {
                 parentID = project.parent?.persistentModelID
                 favorite = project.isFavorite
                 viewMode = project.viewMode
+                themeKey = project.themeKey
             } else {
                 color = .next(after: projects.count)
                 parentID = parent?.persistentModelID
@@ -102,6 +109,7 @@ struct ProjectEditor: View {
         target.parent = newParent
         target.isFavorite = favorite
         target.viewMode = viewMode
+        target.themeKey = themeKey
         try? context.save()
         onDone(target)
     }

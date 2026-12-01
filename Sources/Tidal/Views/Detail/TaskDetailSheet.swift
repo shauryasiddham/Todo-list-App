@@ -10,6 +10,7 @@ struct TaskDetailSheet: View {
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
     @Environment(\.theme) private var theme
+    @Environment(\.layout) private var layout
     @Query(sort: \Project.sortIndex) private var projects: [Project]
 
     @State private var newComment = ""
@@ -37,7 +38,7 @@ struct TaskDetailSheet: View {
                     .frame(width: 250)
             }
         }
-        .frame(width: 780, height: 560)
+        .frame(width: CGFloat(layout.detailWidth), height: CGFloat(layout.detailHeight))
         .background(ThemedBackground().opacity(0.35))
         .onAppear { recurrenceDraft = task.recurrenceText ?? "" }
     }

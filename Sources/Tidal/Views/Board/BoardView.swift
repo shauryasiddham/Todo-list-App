@@ -87,6 +87,7 @@ struct BoardColumn: View {
 
     @Environment(\.modelContext) private var context
     @Environment(\.theme) private var theme
+    @Environment(\.layout) private var layout
     @State private var targeted = false
 
     var body: some View {
@@ -112,7 +113,7 @@ struct BoardColumn: View {
             .padding(.horizontal, 4)
 
             ScrollView {
-                LazyVStack(spacing: 8) {
+                LazyVStack(spacing: CGFloat(layout.cardSpacing)) {
                     ForEach(tasks) { task in
                         TaskCard(task: task)
                     }
@@ -123,9 +124,9 @@ struct BoardColumn: View {
             .scrollIndicators(.never)
         }
         .padding(10)
-        .frame(width: 290)
+        .frame(width: CGFloat(layout.columnWidth))
         .background {
-            RoundedRectangle(cornerRadius: theme.cornerRadius + 4, style: .continuous)
+            RoundedRectangle(cornerRadius: CGFloat(layout.panelRadius), style: .continuous)
                 .fill(Color.primary.opacity(targeted ? 0.08 : 0.03))
         }
         .dropDestination(for: String.self) { ids, _ in
@@ -142,6 +143,7 @@ struct TaskCard: View {
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
     @Environment(\.theme) private var theme
+    @Environment(\.layout) private var layout
     @State private var hovering = false
 
     var body: some View {
@@ -151,7 +153,7 @@ struct TaskCard: View {
             PriorityCheck(task: task)
             VStack(alignment: .leading, spacing: 4) {
                 Text(task.title)
-                    .font(theme.bodyFont)
+                    .font(theme.sized(layout.titleSize))
                     .strikethrough(checked, color: .secondary)
                     .foregroundStyle(checked ? .secondary : .primary)
                     .lineLimit(4)
@@ -177,9 +179,9 @@ struct TaskCard: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(12)
+        .padding(CGFloat(layout.cardPadding))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .themedSurface(theme, interactive: true)
+        .themedSurface(theme, radius: CGFloat(layout.cardRadius), interactive: true)
         .scaleEffect(hovering ? 1.015 : 1)
         .shadow(color: .black.opacity(hovering ? 0.12 : 0.04), radius: hovering ? 10 : 3, y: hovering ? 4 : 1)
         .opacity(checked && !task.isDone ? 0.55 : 1)

@@ -14,6 +14,8 @@ final class Project {
     var isArchived: Bool = false
     var isExpanded: Bool = true
     var viewModeRaw: String = ViewMode.list.rawValue
+    /// "" = app theme, "auto" = generated from the project colour, otherwise a theme UUID.
+    var themeKey: String = ""
     var sortIndex: Double = 0
     var createdAt: Date = Date.now
 

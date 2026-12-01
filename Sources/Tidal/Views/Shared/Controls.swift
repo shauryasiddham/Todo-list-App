@@ -5,12 +5,20 @@ import TidalCore
 /// Todoist-style round checkbox: ring tinted by priority, fills on completion, confetti optional.
 struct PriorityCheck: View {
     let task: TaskItem
-    var size: CGFloat = 18
+    var explicitSize: CGFloat?
 
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
     @Environment(\.theme) private var theme
+    @Environment(\.layout) private var layout
     @State private var hovering = false
+
+    init(task: TaskItem, size: CGFloat? = nil) {
+        self.task = task
+        self.explicitSize = size
+    }
+
+    private var size: CGFloat { explicitSize ?? CGFloat(layout.checkboxSize) }
 
     var body: some View {
         let checked = app.isChecked(task)
@@ -65,14 +73,15 @@ struct DateChip: View {
     var recurring = false
 
     @Environment(\.theme) private var theme
+    @Environment(\.layout) private var layout
 
     var body: some View {
         let style = Self.style(for: date, hasTime: hasTime)
         HStack(spacing: 3) {
             Image(systemName: recurring ? "arrow.triangle.2.circlepath" : "calendar")
-                .font(.system(size: 10 * theme.textScale, weight: .semibold))
+                .font(theme.sized(layout.metaSize - 2, .semibold))
             Text(DueFormatter.shared.label(for: date, hasTime: hasTime))
-                .font(theme.metaFont)
+                .font(theme.sized(layout.metaSize))
                 .monospacedDigit()
         }
         .foregroundStyle(style)
@@ -113,17 +122,19 @@ struct PillLabel: View {
     var color: Color = .secondary
 
     @Environment(\.theme) private var theme
+    @Environment(\.layout) private var layout
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: CGFloat(layout.chipRadius), style: .continuous)
         HStack(spacing: 4) {
-            Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
-            Text(title).font(theme.metaFont).lineLimit(1)
+            Image(systemName: symbol).font(theme.sized(layout.metaSize - 1, .semibold))
+            Text(title).font(theme.sized(layout.metaSize)).lineLimit(1)
         }
         .foregroundStyle(color)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(Color.primary.opacity(0.05), in: .capsule)
-        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
+        .background(Color.primary.opacity(0.05), in: shape)
+        .overlay(shape.strokeBorder(Color.primary.opacity(0.08)))
     }
 }
 

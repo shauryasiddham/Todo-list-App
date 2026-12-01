@@ -54,6 +54,7 @@ final class AppState {
     var newProjectParent: Project?
     var showGoalCelebration = false
     var showProductivity = false
+    var showTemplates = false
 
     /// The task under the pointer; keyboard shortcuts (1–4, t, m, e, space, ⌫) act on it.
     var hoveredTaskID: PersistentIdentifier?

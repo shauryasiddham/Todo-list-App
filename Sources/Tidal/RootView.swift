@@ -6,6 +6,7 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppState.self) private var app
     @Environment(ThemeStore.self) private var themes
+    @Environment(LayoutStore.self) private var layouts
     @Environment(Updater.self) private var updater
     @Environment(\.modelContext) private var context
     @Environment(\.undoManager) private var undoManager
@@ -17,14 +18,18 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var app = app
-        let theme = themes.current
+        let theme = effectiveTheme
+        let layout = layouts.prefs
 
         NavigationSplitView {
             SidebarView(today: today)
-                .navigationSplitViewColumnWidth(min: 230, ideal: 270, max: 360)
+                .navigationSplitViewColumnWidth(CGFloat(layouts.prefs.sidebarWidth))
         } detail: {
             ZStack {
+                // Keyed by theme so switching projects cross-fades backgrounds.
                 ThemedBackground()
+                    .id(theme.id)
+                    .transition(.opacity)
                 destinationView
                     .id(app.destination)
                     .transition(.opacity)
@@ -41,8 +46,14 @@ struct RootView: View {
             .animation(.easeOut(duration: 0.15), value: app.destination)
             .toolbar(removing: .title)
         }
-        .background(ThemedBackground())
+        .background {
+            ThemedBackground()
+                .id(theme.id)
+                .transition(.opacity)
+        }
+        .animation(.easeInOut(duration: 0.6), value: theme)
         .environment(\.theme, theme)
+        .environment(\.layout, layout)
         .preferredColorScheme(theme.appearance.colorScheme)
         .tint(theme.accentColor)
         .fontDesign(theme.font.design)
@@ -55,17 +66,20 @@ struct RootView: View {
             if let task = detailTask {
                 TaskDetailSheet(task: task) { app.detailTaskID = nil }
                     .environment(\.theme, theme)
+                    .environment(\.layout, layout)
                     .environment(app)
             }
         }
         .sheet(isPresented: $app.showQuickAdd) {
             QuickAddSheet(defaults: composerDefaults) { app.showQuickAdd = false }
                 .environment(\.theme, theme)
+                .environment(\.layout, layout)
                 .environment(app)
         }
         .sheet(isPresented: $app.showSearch) {
             SearchPalette { app.showSearch = false }
                 .environment(\.theme, theme)
+                .environment(\.layout, layout)
                 .environment(app)
         }
         .sheet(isPresented: $app.showProjectEditor) {
@@ -74,6 +88,15 @@ struct RootView: View {
                 if let saved, app.editingProject == nil { app.destination = .project(saved.persistentModelID) }
             }
             .environment(\.theme, theme)
+            .environment(\.layout, layout)
+        }
+        .sheet(isPresented: $app.showTemplates) {
+            TemplateGallery { created in
+                app.showTemplates = false
+                if let created { app.destination = .project(created.persistentModelID) }
+            }
+            .environment(\.theme, theme)
+            .environment(\.layout, layout)
         }
         .onAppear {
             context.undoManager = undoManager
@@ -113,6 +136,20 @@ struct RootView: View {
         }
     }
 
+    /// The project on screen (Inbox included), if any.
+    private var currentProject: Project? {
+        switch app.destination {
+        case .inbox: return TidalStore.inbox(in: context)
+        case .project(let id):
+            guard let p = context.model(for: id) as? Project, !p.isDeleted else { return nil }
+            return p
+        default: return nil
+        }
+    }
+
+    /// The app theme, or the open project's own theme.
+    private var effectiveTheme: Theme { themes.theme(for: currentProject) }
+
     private var detailTask: TaskItem? {
         guard let id = app.detailTaskID, let task = context.model(for: id) as? TaskItem, !task.isDeleted else { return nil }
         return task
@@ -151,7 +188,7 @@ final class KeyMonitor {
         // Leave typing, modified keys and open sheets alone.
         if NSApp.keyWindow?.firstResponder is NSText { return event }
         if !event.modifierFlags.intersection([.command, .control, .option]).isEmpty { return event }
-        if app.showQuickAdd || app.showSearch || app.showProjectEditor || app.detailTaskID != nil { return event }
+        if app.showQuickAdd || app.showSearch || app.showProjectEditor || app.showTemplates || app.detailTaskID != nil { return event }
 
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
 

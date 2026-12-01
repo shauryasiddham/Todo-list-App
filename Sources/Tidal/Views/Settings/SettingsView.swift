@@ -4,10 +4,12 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @Environment(ThemeStore.self) private var themes
+    @Environment(LayoutStore.self) private var layouts
 
     var body: some View {
         TabView {
             Tab("Themes", systemImage: "paintpalette") { ThemeSettings() }
+            Tab("Sizes", systemImage: "arrow.up.left.and.arrow.down.right") { SizesSettings() }
             Tab("Views", systemImage: "list.bullet.rectangle") { ViewSettings() }
             Tab("Sidebar", systemImage: "sidebar.left") { SidebarSettings() }
             Tab("Effects", systemImage: "sparkles") { EffectsSettings() }
@@ -16,6 +18,7 @@ struct SettingsView: View {
         }
         .frame(width: 720, height: 600)
         .environment(\.theme, themes.current)
+        .environment(\.layout, layouts.prefs)
         .tint(themes.current.accentColor)
     }
 }

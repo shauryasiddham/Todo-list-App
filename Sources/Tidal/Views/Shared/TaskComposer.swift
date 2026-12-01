@@ -98,6 +98,7 @@ struct TaskComposer: View {
 
     @Environment(\.modelContext) private var context
     @Environment(\.theme) private var theme
+    @Environment(\.layout) private var layout
     @Query(sort: \Project.sortIndex) private var projects: [Project]
 
     @State private var text = ""
@@ -204,7 +205,7 @@ struct TaskComposer: View {
             .animation(.tidal, value: parsed.recurrence)
         }
         .padding(12)
-        .themedSurface(theme)
+        .themedSurface(theme, radius: CGFloat(layout.panelRadius))
     }
 
     private func resolvedProject(_ parsed: ParsedTask) -> Project? {

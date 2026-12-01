@@ -22,6 +22,8 @@ enum SampleData {
         let launch = Project(name: "Product Launch", color: .violet, parent: work)
         work.isFavorite = true
         launch.viewMode = .board
+        // Projects tint the whole app when opened: Work goes blue, Home orange, Health green.
+        for p in [work, home, health, launch] { p.themeKey = ThemeStore.autoKey }
         for p in [work, home, health, launch] {
             p.sortIndex = Date.now.timeIntervalSinceReferenceDate
             context.insert(p)

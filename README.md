@@ -37,6 +37,18 @@ Type naturally. Recognised parts are coloured *as you type*.
 
 Example: `Call mom every sun 6pm #Personal p1`
 
+### Templates (⇧⌘T)
+There are 12 ready-made projects:
+- **Fitness:** Push/Pull/Legs workout, Couch to 5K.
+- **School:** Homework tracker (as a board), Exam prep, Essay / research paper.
+- **Learning:** Learn a new skill, Learn a language, Reading list.
+- **Life:** Weekly review, Morning routine, Travel packing, Meal prep.
+
+Each comes with sections, recurring tasks and sub-task checklists. Pick one, rename it, choose a colour, and go.
+
+### Per-project themes
+Each project can use the **app theme**, **Auto** (built from the project's colour), or **any saved theme**. Opening a project cross-fades the whole window to its theme, so School can be blue and Personal orange. To change it, right-click the project and choose **Theme**, or use the project editor.
+
 ### Karma & productivity
 - Daily and weekly goals, a goal ring, streaks, and Karma levels from Beginner to Enlightened.
 - Charts of the last 7 days and last 4 weeks.
@@ -48,6 +60,11 @@ Example: `Call mom every sun 6pm #Personal p1`
   - Presets: Glass Light, Glass Dark, Midnight, Aurora, Paper, Mono and Sakura.
   - Or build your own: solid, gradient or **photo** background (with blur and dim), accent colour, glass level (off, frosted or Liquid Glass), font (SF, Rounded, New York serif or Mono), text size, corner radius, and density.
   - Export and import themes as `.tidaltheme` files.
+- **Sizes:** sliders with a live preview for:
+  - **Sidebar:** width, row spacing, icon size, text size.
+  - **Task list:** content width, row spacing, checkbox size, title size, details size, sub-task indent.
+  - **Board:** column width, card padding, card spacing.
+  - **Other:** page title size, task window size, corner radius for cards, panels and chips.
 - **Sidebar:** reorder or hide any block.
 - **Rows:** choose whether rows show the description, project, sub-task progress and comment count.
 - **Effects:**
@@ -70,6 +87,7 @@ Example: `Call mom every sun 6pm #Personal p1`
 | ⌫ | Delete the hovered task |
 | ⇧⌘B | List ↔ Board |
 | ⇧⌘P | Productivity |
+| ⇧⌘T | New project from a template |
 | ⌘Z | Undo |
 
 Try **Developer → Add Sample Data** to see it all filled in.

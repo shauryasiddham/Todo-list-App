@@ -10,16 +10,17 @@ struct ScreenHeader<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     @Environment(\.theme) private var theme
+    @Environment(\.layout) private var layout
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             if let symbol {
                 Image(systemName: symbol)
-                    .font(theme.scaled(22, .semibold))
+                    .font(theme.sized(layout.headerSize * 0.85, .semibold))
                     .foregroundStyle(tint)
             }
             Text(title)
-                .font(theme.titleFont)
+                .font(theme.sized(layout.headerSize, .bold))
                 .lineLimit(1)
             if let subtitle {
                 Text(subtitle)
@@ -227,12 +228,14 @@ struct AddSectionDivider: View {
 struct ScreenScroll<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
+    @Environment(\.layout) private var layout
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 content()
             }
-            .frame(maxWidth: 820, alignment: .leading)
+            .frame(maxWidth: CGFloat(layout.listWidth), alignment: .leading)
             .padding(.horizontal, 36)
             .padding(.bottom, 80)
             .frame(maxWidth: .infinity)

@@ -13,6 +13,7 @@ struct TaskRowView: View {
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
     @Environment(\.theme) private var theme
+    @Environment(\.layout) private var layout
     @AppStorage(Prefs.showDescription) private var showDescription = true
     @AppStorage(Prefs.showProject) private var prefShowProject = true
     @AppStorage(Prefs.showSubtaskCount) private var showSubtaskCount = true
@@ -57,14 +58,14 @@ struct TaskRowView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(task.title.isEmpty ? "Untitled" : task.title)
-                    .font(theme.bodyFont)
+                    .font(theme.sized(layout.titleSize))
                     .foregroundStyle(checked ? .secondary : .primary)
                     .strikethrough(checked, color: .secondary)
                     .lineLimit(3)
 
                 if showDescription, let line = task.notes.firstNonEmptyLine {
                     Text(line)
-                        .font(theme.metaFont)
+                        .font(theme.sized(layout.metaSize))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -79,9 +80,9 @@ struct TaskRowView: View {
                     .transition(.opacity)
             }
         }
-        .padding(.vertical, theme.density.rowPadding)
+        .padding(.vertical, layout.rowSpacing)
         .padding(.horizontal, 10)
-        .padding(.leading, CGFloat(depth) * 28)
+        .padding(.leading, CGFloat(Double(depth) * layout.subtaskIndent))
         .background {
             RoundedRectangle(cornerRadius: theme.cornerRadius * 0.6, style: .continuous)
                 .fill(Color.primary.opacity(hovering ? 0.045 : 0))
@@ -90,7 +91,7 @@ struct TaskRowView: View {
             Rectangle()
                 .fill(Color.primary.opacity(0.07))
                 .frame(height: 0.5)
-                .padding(.leading, 38 + CGFloat(depth) * 28)
+                .padding(.leading, CGFloat(layout.checkboxSize + 20 + Double(depth) * layout.subtaskIndent))
         }
         .contentShape(.rect)
         .onHover { inside in

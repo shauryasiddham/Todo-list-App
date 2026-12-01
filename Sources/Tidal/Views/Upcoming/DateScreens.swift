@@ -97,6 +97,7 @@ struct UpcomingScreen: View {
 
     @Environment(\.modelContext) private var context
     @Environment(\.theme) private var theme
+    @Environment(\.layout) private var layout
     @Query private var tasks: [TaskItem]
     @State private var weekStart: Date
     @State private var selectedDay: Date
@@ -148,7 +149,7 @@ struct UpcomingScreen: View {
                         jump(to: day, proxy)
                     }
                 }
-                .frame(maxWidth: 820)
+                .frame(maxWidth: CGFloat(layout.listWidth))
                 .padding(.horizontal, 36)
                 .padding(.bottom, 8)
 
@@ -167,7 +168,7 @@ struct UpcomingScreen: View {
                             InlineAddTask(defaults: ComposerDefaults(dueDate: day))
                         }
                     }
-                    .frame(maxWidth: 820, alignment: .leading)
+                    .frame(maxWidth: CGFloat(layout.listWidth), alignment: .leading)
                     .padding(.horizontal, 36)
                     .padding(.bottom, 80)
                     .frame(maxWidth: .infinity)
@@ -243,6 +244,7 @@ struct WeekStrip: View {
     let onSelect: (Date) -> Void
 
     @Environment(\.theme) private var theme
+    @Environment(\.layout) private var layout
 
     var body: some View {
         HStack(spacing: 6) {
@@ -278,7 +280,7 @@ struct WeekStrip: View {
             }
         }
         .padding(6)
-        .themedSurface(theme, radius: theme.cornerRadius + 6)
+        .themedSurface(theme, radius: CGFloat(layout.panelRadius))
         .animation(.tidal, value: selected)
     }
 }

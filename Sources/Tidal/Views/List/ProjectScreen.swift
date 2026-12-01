@@ -72,7 +72,7 @@ struct ProjectScreen: View {
                 title: project.isInbox ? "Your inbox is clear" : "Nothing here yet",
                 message: project.isInbox
                     ? "Tasks without a project land here. Press ⌘N or type “q” to add one."
-                    : "Add a task, or drag tasks onto this project in the sidebar.",
+                    : "Add a task, drag tasks onto this project, or start from a template (⇧⌘T).",
                 symbol: project.isInbox ? "tray" : "sparkles"
             )
         }
@@ -111,6 +111,7 @@ struct ProjectHeaderControls: View {
                     Button("Add Sub-project…") { app.openProjectEditor(parent: project) }
                     Divider()
                 }
+                Menu("Theme") { ProjectThemeMenuItems(project: project) }
                 Button("Add Section") {
                     withAnimation(.tidal) { context.insert(TaskSection(name: "New section", project: project)) }
                 }

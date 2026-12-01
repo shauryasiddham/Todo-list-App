@@ -115,10 +115,16 @@ struct SidebarView: View {
             HStack {
                 SidebarHeading(title: "My Projects")
                 Spacer()
-                Button { app.openProjectEditor() } label: {
+                Menu {
+                    Button("New Project…") { app.openProjectEditor() }
+                    Button("From Template…") { app.showTemplates = true }
+                } label: {
                     Image(systemName: "plus").font(.system(size: 11, weight: .bold))
                 }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
                 .buttonStyle(.plain)
+                .fixedSize()
                 .foregroundStyle(.secondary)
                 .help("Add project")
                 Button {
@@ -140,6 +146,14 @@ struct SidebarView: View {
                                counts: counts, showChildren: true)
                 }
                 if roots.isEmpty {
+                    Button { app.showTemplates = true } label: {
+                        Label("Start from a template", systemImage: "square.grid.2x2")
+                            .font(theme.metaFont)
+                            .foregroundStyle(theme.accentColor)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.plain)
                     Button { app.openProjectEditor() } label: {
                         Label("Add a project", systemImage: "plus")
                             .font(theme.metaFont)
@@ -200,17 +214,18 @@ struct NavRow: View {
     let action: () -> Void
 
     @Environment(\.theme) private var theme
+    @Environment(\.layout) private var layout
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
                 Image(systemName: symbol)
-                    .font(.system(size: 14 * theme.textScale, weight: .medium))
+                    .font(theme.sized(layout.sidebarIconSize, .medium))
                     .foregroundStyle(tint)
-                    .frame(width: 20)
+                    .frame(width: CGFloat(layout.sidebarIconSize + 6))
                 Text(title)
-                    .font(theme.bodyFont)
+                    .font(theme.sized(layout.sidebarTextSize))
                     .foregroundStyle(selected ? theme.accentColor : .primary)
                 Spacer()
                 if count > 0 {
@@ -222,7 +237,7 @@ struct NavRow: View {
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.vertical, CGFloat(layout.sidebarRowPadding))
             .background {
                 RoundedRectangle(cornerRadius: theme.cornerRadius * 0.7, style: .continuous)
                     .fill(selected ? theme.accentColor.opacity(0.14) : Color.primary.opacity(hovering ? 0.05 : 0))
@@ -245,6 +260,7 @@ struct ProjectRow: View {
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
     @Environment(\.theme) private var theme
+    @Environment(\.layout) private var layout
     @State private var hovering = false
     @State private var targeted = false
 
@@ -268,9 +284,9 @@ struct ProjectRow: View {
                 } else {
                     Color.clear.frame(width: 10, height: 1)
                 }
-                ProjectDot(color: project.color.color, size: 13 * theme.textScale)
+                ProjectDot(color: project.color.color, size: CGFloat(layout.sidebarIconSize * 0.95 * theme.textScale))
                 Text(project.name)
-                    .font(theme.bodyFont)
+                    .font(theme.sized(layout.sidebarTextSize))
                     .foregroundStyle(selected ? theme.accentColor : .primary)
                     .lineLimit(1)
                 Spacer()
@@ -280,7 +296,7 @@ struct ProjectRow: View {
             }
             .padding(.leading, 2 + CGFloat(depth) * 16)
             .padding(.trailing, 10)
-            .padding(.vertical, 6)
+            .padding(.vertical, CGFloat(layout.sidebarRowPadding))
             .background {
                 RoundedRectangle(cornerRadius: theme.cornerRadius * 0.7, style: .continuous)
                     .fill(rowFill(selected: selected))
@@ -303,6 +319,7 @@ struct ProjectRow: View {
                         Button(mode.title) { project.viewMode = mode }
                     }
                 }
+                Menu("Theme") { ProjectThemeMenuItems(project: project) }
                 if project.parent != nil {
                     Button("Move to Top Level") { withAnimation(.tidal) { project.parent = nil } }
                 }
