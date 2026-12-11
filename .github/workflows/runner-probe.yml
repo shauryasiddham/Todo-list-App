@@ -1,14 +1,12 @@
-# TEMPORARY: checks which macOS runner labels actually get a runner. Remove before merging.
+# TEMPORARY: checks that Tidal.app builds on xcode-27 independently of the test step. Remove before merging.
 name: Runner probe
 on:
   push:
     branches: ["claude/serene-curie-5f1vul"]
 jobs:
-  probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        label: [macos-26, macos-26-intel, macos-15, xcode-27]
-    runs-on: ${{ matrix.label }}
+  bundle:
+    runs-on: xcode-27
     steps:
-      - run: sw_vers && xcodebuild -version && swift --version && ls -d /Applications/Xcode*.app
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version && swift --version
+      - run: ./scripts/bundle.sh
