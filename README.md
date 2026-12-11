@@ -92,6 +92,33 @@ Each project can use the **app theme**, **Auto** (built from the project's colou
 
 Try **Developer → Add Sample Data** to see it all filled in.
 
+## Importing tasks from other tools
+
+Tidal watches `~/Library/Application Support/Tidal/Import/` while it runs (every 20 seconds, and at launch).
+Any tool can add tasks by dropping a `.json` file there:
+
+```json
+{
+  "version": 1,
+  "tasks": [
+    { "id": "gmail-18c2f9a0-0", "text": "Maths worksheet 3 fri #School p2", "notes": "From: Mr Tan" },
+    { "id": "gmail-18c2f9a0-1", "text": "Bring PE attire tomorrow" }
+  ]
+}
+```
+
+- `text` is ordinary quick-add text: dates, times, `#project`, `/section`, `p1`–`p4` and `every …` all work.
+  Tasks without a `#project` go to the Inbox.
+- `id` must be stable. Each `id` is added **once**; sending it again is ignored, so re-running a script never
+  duplicates tasks. Imported ids are remembered in `Tidal/import-ledger.json` for about a year.
+- `notes` is optional and becomes the task's description.
+- Write the file under a temporary name (e.g. `batch.json.tmp`) and rename it to `.json` when done, so Tidal never
+  reads it half-written.
+- Imported files are deleted. A file that can't be read is moved to `Import/Failed/` with a `.txt` note saying why.
+  A file with any invalid task is rejected whole. Limits: 200 tasks per file, 500 characters per `text`.
+
+**Developer → Show Import Folder** opens it in Finder; **Developer → Import Tasks Now** checks immediately.
+
 ## Automatic updates
 
 Tidal checks GitHub Releases at launch and once a day; that's one small request per check. When a newer version exists, a glass banner appears with **What's New**, **Later** (or **Skip This Version**) and **Update & Relaunch**. Updating:
@@ -126,7 +153,7 @@ That tags the commit and pushes the tag. Then `.github/workflows/release.yml` bu
 ## Project layout
 
 ```
-Sources/TidalCore/     quick-add parser, recurrence, Karma, version/update logic (unit tested)
+Sources/TidalCore/     quick-add parser, recurrence, Karma, version/update logic, import format (unit tested)
 Sources/Tidal/
   Model/               Project, TaskSection, TaskItem, TaskComment, CompletionLog (SwiftData)
   Theme/               Theme model + presets, ThemeStore, prefs, effects & sounds
@@ -139,6 +166,7 @@ Sources/Tidal/
   Views/Productivity/  Karma chip and charts
   Views/Settings/      theme editor and other settings
   Updates/             GitHub Releases auto-updater
+  Import/              import-folder watcher (tasks from other tools)
 ```
 
 ## Why it stays light
