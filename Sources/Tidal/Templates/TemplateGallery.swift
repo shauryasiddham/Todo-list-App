@@ -210,7 +210,7 @@ struct TemplateCard: View {
                 .font(theme.smallFont).foregroundStyle(.secondary)
         }
         .padding(10)
-        .themedSurface(theme, radius: CGFloat(layout.cardRadius) + 4)
+        .themedSurface(theme, radius: CGFloat(layout.cardRadius) + 4, role: .card)
         .overlay {
             RoundedRectangle(cornerRadius: CGFloat(layout.cardRadius) + 4, style: .continuous)
                 .strokeBorder(theme.accentColor, lineWidth: selected ? 2 : 0)

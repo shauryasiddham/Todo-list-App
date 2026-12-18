@@ -147,7 +147,7 @@ struct SizePreview: View {
                 }
                 .padding(CGFloat(layout.cardPadding))
                 .frame(width: CGFloat(layout.columnWidth) * 0.55, alignment: .leading)
-                .themedSurface(theme, radius: CGFloat(layout.cardRadius))
+                .themedSurface(theme, radius: CGFloat(layout.cardRadius), role: .card)
             }
             .padding(12)
         }

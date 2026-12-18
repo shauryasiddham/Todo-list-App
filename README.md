@@ -60,6 +60,10 @@ Each project can use the **app theme**, **Auto** (built from the project's colou
   - Presets: Glass Light, Glass Dark, Midnight, Aurora, Paper, Mono and Sakura.
   - Or build your own: solid, gradient or **photo** background (with blur and dim), accent colour, glass level (off, frosted or Liquid Glass), font (SF, Rounded, New York serif or Mono), text size, corner radius, and density.
   - Export and import themes as `.tidaltheme` files.
+- **Style:** choose **Fluid** (translucent glass) or **Crisp** (solid panels, hairline borders, soft shadows and snappy motion). There are four Crisp presets: Crisp Light, Crisp Dark, Graphite and Slate.
+- **Surfaces & borders:** sidebar, card and panel colours, surface opacity, border width, colour and strength, and shadow depth.
+- **Motion:** speed (relaxed to snappy), bounce (solid to springy), and Reduce motion. There's a live preview.
+- **Typography:** heading font and weight, body font, text size, letter spacing and line spacing.
 - **Sizes:** sliders with a live preview for:
   - **Sidebar:** width, row spacing, icon size, text size.
   - **Task list:** content width, row spacing, checkbox size, title size, details size, sub-task indent.

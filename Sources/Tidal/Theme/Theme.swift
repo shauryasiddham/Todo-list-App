@@ -84,6 +84,27 @@ struct Theme: Codable, Identifiable, Equatable, Hashable {
         }
     }
 
+    enum Style: String, Codable, CaseIterable, Identifiable {
+        case fluid, crisp
+        var id: String { rawValue }
+        var title: String { self == .fluid ? "Fluid" : "Crisp" }
+    }
+
+    enum HeadingWeight: String, Codable, CaseIterable, Identifiable {
+        case regular, medium, semibold, bold, heavy
+        var id: String { rawValue }
+        var title: String { rawValue.capitalized }
+        var weight: Font.Weight {
+            switch self {
+            case .regular: .regular
+            case .medium: .medium
+            case .semibold: .semibold
+            case .bold: .bold
+            case .heavy: .heavy
+            }
+        }
+    }
+
     enum Density: String, Codable, CaseIterable, Identifiable {
         case compact, cozy, roomy
         var id: String { rawValue }
@@ -115,14 +136,89 @@ struct Theme: Codable, Identifiable, Equatable, Hashable {
     var cornerRadius: Double = 12
     var density: Density = .cozy
 
+    // Style: fluid (glassy) or crisp (solid panels, hairlines, soft shadows)
+    var style: Style = .fluid
+
+    // Surfaces & borders (nil colour = automatic for light/dark)
+    var sidebarColor: CodableColor?
+    var cardColor: CodableColor?
+    var panelColor: CodableColor?
+    var surfaceOpacity: Double = 1
+    var borderWidth: Double = 1
+    var borderColor: CodableColor?
+    var borderOpacity: Double = 0.1
+    var shadowDepth: Double = 0.35
+
+    // Motion
+    var motionSpeed: Double = 1
+    var motionBounce: Double = 0.15
+    var reduceMotion: Bool = false
+
+    // Typography (`font` is the body font)
+    var headingFont: FontChoice = .system
+    var headingWeight: HeadingWeight = .bold
+    var letterSpacing: Double = 0
+    var lineSpacing: Double = 0
+
     var accentColor: Color { accent.color }
 
     func scaled(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         .system(size: size * textScale, weight: weight, design: font.design)
     }
 
+    /// Heading font at a size, using the heading typeface and weight.
+    func heading(_ size: Double) -> Font {
+        .system(size: CGFloat(size * textScale), weight: headingWeight.weight, design: headingFont.design)
+    }
+
+    var isCrisp: Bool { style == .crisp }
+
+    /// Whether this theme renders dark (resolving "system" against the current app appearance).
+    var resolvesDark: Bool {
+        switch appearance {
+        case .dark: return true
+        case .light: return false
+        case .system: return NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        }
+    }
+
+    enum SurfaceRole { case sidebar, card, panel, chip, accent }
+
+    func surfaceFill(_ role: SurfaceRole) -> Color {
+        let dark = resolvesDark
+        let custom: CodableColor?
+        let auto: UInt32
+        switch role {
+        case .sidebar:
+            custom = sidebarColor
+            auto = dark ? 0x16181D : 0xF6F6F8
+        case .card, .chip, .accent:
+            custom = cardColor
+            auto = dark ? 0x1F2228 : 0xFFFFFF
+        case .panel:
+            custom = panelColor
+            auto = dark ? 0x1A1C21 : 0xFFFFFF
+        }
+        return (custom ?? CodableColor(hex: auto)).color.opacity(surfaceOpacity)
+    }
+
+    var hairline: Color {
+        (borderColor?.color ?? (resolvesDark ? Color.white : Color.black)).opacity(borderOpacity)
+    }
+
+    /// The app-wide spring, shaped by Motion settings.
+    var spring: Animation {
+        if reduceMotion { return .easeOut(duration: 0.12) }
+        return .spring(duration: 0.35 / max(motionSpeed, 0.2), bounce: motionBounce)
+    }
+
+    var popSpring: Animation {
+        if reduceMotion { return .easeOut(duration: 0.1) }
+        return .spring(duration: 0.3 / max(motionSpeed, 0.2), bounce: min(motionBounce + 0.2, 0.6))
+    }
+
     var titleFont: Font { scaled(26, .bold) }
-    var headlineFont: Font { scaled(14, .semibold) }
+    var headlineFont: Font { .system(size: 14 * textScale, weight: .semibold, design: headingFont.design) }
     var bodyFont: Font { scaled(14) }
     var metaFont: Font { scaled(12) }
     var smallFont: Font { scaled(11, .medium) }
@@ -175,7 +271,94 @@ extension Theme {
         accent: CodableColor(hex: 0xE11D48), glass: .full, font: .rounded, cornerRadius: 18, density: .cozy
     )
 
-    static let presets: [Theme] = [glassLight, glassDark, midnight, aurora, paper, mono, sakura]
+    // Crisp: opaque panels, hairline borders, soft shadows, snappy motion.
+    private static func crisp(_ base: Theme, sidebar: UInt32, card: UInt32, panel: UInt32) -> Theme {
+        var t = base
+        t.style = .crisp
+        t.glass = .full   // only small floating accents (quick add) stay glassy
+        t.sidebarColor = CodableColor(hex: sidebar)
+        t.cardColor = CodableColor(hex: card)
+        t.panelColor = CodableColor(hex: panel)
+        t.borderWidth = 1
+        t.borderOpacity = base.appearance == .dark ? 0.09 : 0.1
+        t.shadowDepth = 0.3
+        t.motionSpeed = 1.3
+        t.motionBounce = 0.05
+        t.headingWeight = .semibold
+        return t
+    }
+
+    static let crispLight = crisp(Theme(
+        id: UUID(uuidString: "6E1D0001-0000-4000-8000-000000000011")!, name: "Crisp Light", isBuiltIn: true,
+        appearance: .light, backgroundKind: .solid, backgroundColors: [CodableColor(hex: 0xF1F2F5)],
+        accent: CodableColor(hex: 0x4F46E5), glass: .off, font: .system, cornerRadius: 8, density: .cozy
+    ), sidebar: 0xF7F7F9, card: 0xFFFFFF, panel: 0xFFFFFF)
+
+    static let crispDark = crisp(Theme(
+        id: UUID(uuidString: "6E1D0001-0000-4000-8000-000000000012")!, name: "Crisp Dark", isBuiltIn: true,
+        appearance: .dark, backgroundKind: .solid, backgroundColors: [CodableColor(hex: 0x111317)],
+        accent: CodableColor(hex: 0x818CF8), glass: .off, font: .system, cornerRadius: 8, density: .cozy
+    ), sidebar: 0x15171C, card: 0x1C1F26, panel: 0x181B21)
+
+    static let graphite = crisp(Theme(
+        id: UUID(uuidString: "6E1D0001-0000-4000-8000-000000000013")!, name: "Graphite", isBuiltIn: true,
+        appearance: .dark, backgroundKind: .solid, backgroundColors: [CodableColor(hex: 0x18181B)],
+        accent: CodableColor(hex: 0xF59E0B), glass: .off, font: .system, cornerRadius: 6, density: .compact
+    ), sidebar: 0x1C1C1F, card: 0x232326, panel: 0x202023)
+
+    static let slate = crisp(Theme(
+        id: UUID(uuidString: "6E1D0001-0000-4000-8000-000000000014")!, name: "Slate", isBuiltIn: true,
+        appearance: .light, backgroundKind: .solid, backgroundColors: [CodableColor(hex: 0xE8EDF3)],
+        accent: CodableColor(hex: 0x2563EB), glass: .off, font: .system, cornerRadius: 10, density: .cozy
+    ), sidebar: 0xF1F5F9, card: 0xFFFFFF, panel: 0xF8FAFC)
+
+    static let presets: [Theme] = [glassLight, glassDark, midnight, aurora, paper, mono, sakura,
+                                   crispLight, crispDark, graphite, slate]
+}
+
+// MARK: - Tolerant decoding (old saved themes lack the newer keys)
+
+extension Theme {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Theme(id: UUID(), name: "")
+        func get<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
+            ((try? c.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback
+        }
+        func opt<T: Decodable>(_ key: CodingKeys) -> T? {
+            (try? c.decodeIfPresent(T.self, forKey: key)) ?? nil
+        }
+        self.init(id: get(.id, UUID()), name: get(.name, "Theme"))
+        isBuiltIn = get(.isBuiltIn, d.isBuiltIn)
+        appearance = get(.appearance, d.appearance)
+        backgroundKind = get(.backgroundKind, d.backgroundKind)
+        backgroundColors = get(.backgroundColors, d.backgroundColors)
+        backgroundImagePath = opt(.backgroundImagePath)
+        backgroundBlur = get(.backgroundBlur, d.backgroundBlur)
+        backgroundDim = get(.backgroundDim, d.backgroundDim)
+        accent = get(.accent, d.accent)
+        glass = get(.glass, d.glass)
+        font = get(.font, d.font)
+        textScale = get(.textScale, d.textScale)
+        cornerRadius = get(.cornerRadius, d.cornerRadius)
+        density = get(.density, d.density)
+        style = get(.style, d.style)
+        sidebarColor = opt(.sidebarColor)
+        cardColor = opt(.cardColor)
+        panelColor = opt(.panelColor)
+        surfaceOpacity = get(.surfaceOpacity, d.surfaceOpacity)
+        borderWidth = get(.borderWidth, d.borderWidth)
+        borderColor = opt(.borderColor)
+        borderOpacity = get(.borderOpacity, d.borderOpacity)
+        shadowDepth = get(.shadowDepth, d.shadowDepth)
+        motionSpeed = get(.motionSpeed, d.motionSpeed)
+        motionBounce = get(.motionBounce, d.motionBounce)
+        reduceMotion = get(.reduceMotion, d.reduceMotion)
+        headingFont = get(.headingFont, font)
+        headingWeight = get(.headingWeight, d.headingWeight)
+        letterSpacing = get(.letterSpacing, d.letterSpacing)
+        lineSpacing = get(.lineSpacing, d.lineSpacing)
+    }
 }
 
 extension EnvironmentValues {
@@ -237,6 +420,18 @@ enum Priority {
 // MARK: - Motion
 
 extension Animation {
-    static let tidal = Animation.spring(duration: 0.35, bounce: 0.15)
-    static let tidalPop = Animation.spring(duration: 0.3, bounce: 0.35)
+    /// The app-wide spring. Follows the active theme's Motion settings (see `Motion`).
+    static var tidal: Animation { Motion.spring }
+    static var tidalPop: Animation { Motion.pop }
+}
+
+/// The active theme's motion, readable from anywhere (animations are created all over the app).
+enum Motion {
+    nonisolated(unsafe) static var spring: Animation = .spring(duration: 0.35, bounce: 0.15)
+    nonisolated(unsafe) static var pop: Animation = .spring(duration: 0.3, bounce: 0.35)
+
+    static func apply(_ theme: Theme) {
+        spring = theme.spring
+        pop = theme.popSpring
+    }
 }

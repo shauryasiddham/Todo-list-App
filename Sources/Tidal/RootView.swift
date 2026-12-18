@@ -52,6 +52,9 @@ struct RootView: View {
                 .transition(.opacity)
         }
         .animation(.easeInOut(duration: 0.6), value: theme)
+        .onChange(of: theme, initial: true) { _, new in Motion.apply(new) }
+        .tracking(CGFloat(theme.letterSpacing))
+        .lineSpacing(CGFloat(theme.lineSpacing))
         .environment(\.theme, theme)
         .environment(\.layout, layout)
         .preferredColorScheme(theme.appearance.colorScheme)

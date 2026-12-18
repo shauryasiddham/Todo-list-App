@@ -205,7 +205,7 @@ struct TaskComposer: View {
             .animation(.tidal, value: parsed.recurrence)
         }
         .padding(12)
-        .themedSurface(theme, radius: CGFloat(layout.panelRadius))
+        .themedSurface(theme, radius: CGFloat(layout.panelRadius), role: .accent)
     }
 
     private func resolvedProject(_ parsed: ParsedTask) -> Project? {

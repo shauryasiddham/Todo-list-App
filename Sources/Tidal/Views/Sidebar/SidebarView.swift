@@ -34,6 +34,15 @@ struct SidebarView: View {
             .padding(.vertical, 8)
         }
         .scrollIndicators(.never)
+        .background {
+            if theme.isCrisp {
+                theme.surfaceFill(.sidebar)
+                    .ignoresSafeArea()
+                    .overlay(alignment: .trailing) {
+                        Rectangle().fill(theme.hairline).frame(width: 1).ignoresSafeArea()
+                    }
+            }
+        }
     }
 
     // MARK: Top
@@ -242,6 +251,7 @@ struct NavRow: View {
                 RoundedRectangle(cornerRadius: theme.cornerRadius * 0.7, style: .continuous)
                     .fill(selected ? theme.accentColor.opacity(0.14) : Color.primary.opacity(hovering ? 0.05 : 0))
             }
+            .overlay(alignment: .leading) { CrispSelectionBar(visible: selected) }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -301,6 +311,7 @@ struct ProjectRow: View {
                 RoundedRectangle(cornerRadius: theme.cornerRadius * 0.7, style: .continuous)
                     .fill(rowFill(selected: selected))
             }
+            .overlay(alignment: .leading) { CrispSelectionBar(visible: selected) }
             .contentShape(.rect)
             .onTapGesture { app.destination = .project(project.persistentModelID) }
             .onHover { hovering = $0 }
@@ -401,5 +412,21 @@ struct TaskDropTarget: ViewModifier {
             .dropDestination(for: String.self) { items, _ in
                 return action(items.filter { !$0.hasPrefix("project:") })
             } isTargeted: { targeted = $0 }
+    }
+}
+
+/// In Crisp themes, the selected sidebar row gets a solid accent bar on its left edge.
+struct CrispSelectionBar: View {
+    let visible: Bool
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if theme.isCrisp && visible {
+            RoundedRectangle(cornerRadius: 1.5)
+                .fill(theme.accentColor)
+                .frame(width: 3)
+                .padding(.vertical, 5)
+                .transition(.opacity)
+        }
     }
 }

@@ -89,7 +89,7 @@ struct TaskRowView: View {
         }
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(Color.primary.opacity(0.07))
+                .fill(theme.isCrisp ? theme.hairline : Color.primary.opacity(0.07))
                 .frame(height: 0.5)
                 .padding(.leading, CGFloat(layout.checkboxSize + 20 + Double(depth) * layout.subtaskIndent))
         }

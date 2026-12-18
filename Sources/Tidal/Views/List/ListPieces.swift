@@ -20,7 +20,7 @@ struct ScreenHeader<Trailing: View>: View {
                     .foregroundStyle(tint)
             }
             Text(title)
-                .font(theme.sized(layout.headerSize, .bold))
+                .font(theme.heading(layout.headerSize))
                 .lineLimit(1)
             if let subtitle {
                 Text(subtitle)

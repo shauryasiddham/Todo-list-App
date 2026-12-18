@@ -128,6 +128,17 @@ struct ThemeEditor: View {
                 }
             }
 
+            Section("Style") {
+                Picker("Style", selection: binding(\.style)) {
+                    ForEach(Theme.Style.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Text(theme.isCrisp
+                     ? "Crisp: solid panels, hairline borders, soft shadows. Glass only on floating accents."
+                     : "Fluid: translucent glass surfaces that let the background through.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
             Section("Colours") {
                 Picker("Appearance", selection: binding(\.appearance)) {
                     ForEach(Theme.Appearance.allCases) { Text($0.title).tag($0) }
@@ -187,8 +198,38 @@ struct ThemeEditor: View {
                 .pickerStyle(.segmented)
             }
 
-            Section("Type") {
-                Picker("Font", selection: binding(\.font)) {
+            Section("Surfaces & borders") {
+                optionalColorRow("Sidebar", \.sidebarColor, fallback: theme.surfaceFill(.sidebar))
+                optionalColorRow("Cards", \.cardColor, fallback: theme.surfaceFill(.card))
+                optionalColorRow("Panels", \.panelColor, fallback: theme.surfaceFill(.panel))
+                Slider(value: binding(\.surfaceOpacity), in: 0.5...1) { Text("Surface opacity") }
+                Slider(value: binding(\.borderWidth), in: 0...2, step: 0.5) { Text("Border width") }
+                optionalColorRow("Border colour", \.borderColor, fallback: theme.resolvesDark ? .white : .black)
+                Slider(value: binding(\.borderOpacity), in: 0...0.4) { Text("Border strength") }
+                Slider(value: binding(\.shadowDepth), in: 0...1) { Text("Shadow depth") }
+            }
+
+            Section("Motion") {
+                Slider(value: binding(\.motionSpeed), in: 0.5...2) {
+                    Text("Speed")
+                } minimumValueLabel: { Text("Relaxed").font(.caption) } maximumValueLabel: { Text("Snappy").font(.caption) }
+                Slider(value: binding(\.motionBounce), in: 0...0.4) {
+                    Text("Bounce")
+                } minimumValueLabel: { Text("Solid").font(.caption) } maximumValueLabel: { Text("Springy").font(.caption) }
+                Toggle("Reduce motion", isOn: binding(\.reduceMotion))
+                MotionPreview(animation: theme.spring, accent: theme.accentColor)
+            }
+
+            Section("Typography") {
+                Picker("Heading font", selection: binding(\.headingFont)) {
+                    ForEach(Theme.FontChoice.allCases) { f in
+                        Text(f.title).font(.system(size: 13, design: f.design)).tag(f)
+                    }
+                }
+                Picker("Heading weight", selection: binding(\.headingWeight)) {
+                    ForEach(Theme.HeadingWeight.allCases) { Text($0.title).tag($0) }
+                }
+                Picker("Body font", selection: binding(\.font)) {
                     ForEach(Theme.FontChoice.allCases) { f in
                         Text(f.title).font(.system(size: 13, design: f.design)).tag(f)
                     }
@@ -197,9 +238,48 @@ struct ThemeEditor: View {
                     Text("Text size")
                 } minimumValueLabel: { Image(systemName: "textformat.size.smaller") }
                   maximumValueLabel: { Image(systemName: "textformat.size.larger") }
+                Slider(value: binding(\.letterSpacing), in: -0.5...1.5, step: 0.1) { Text("Letter spacing") }
+                Slider(value: binding(\.lineSpacing), in: 0...8, step: 1) { Text("Line spacing") }
+                Text("The quick brown fox")
+                    .font(theme.heading(18))
+                    .tracking(CGFloat(theme.letterSpacing))
+                Text("Jumps over the lazy dog — 1,234 tasks done.")
+                    .font(theme.scaled(13))
+                    .tracking(CGFloat(theme.letterSpacing))
+                    .lineSpacing(CGFloat(theme.lineSpacing))
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// Colour picker for an optional colour, with an "Auto" switch.
+    @ViewBuilder
+    private func optionalColorRow(_ title: String, _ keyPath: WritableKeyPath<Theme, CodableColor?>,
+                                  fallback: Color) -> some View {
+        let isAuto = theme[keyPath: keyPath] == nil
+        HStack {
+            Text(title)
+            Spacer()
+            Toggle("Auto", isOn: Binding(
+                get: { isAuto },
+                set: { auto in
+                    var copy = theme
+                    copy[keyPath: keyPath] = auto ? nil : CodableColor(fallback)
+                    save(copy)
+                }
+            ))
+            .toggleStyle(.checkbox)
+            ColorPicker("", selection: Binding(
+                get: { theme[keyPath: keyPath]?.color ?? fallback },
+                set: { value in
+                    var copy = theme
+                    copy[keyPath: keyPath] = CodableColor(value)
+                    save(copy)
+                }
+            ), supportsOpacity: false)
+            .labelsHidden()
+            .disabled(isAuto)
+        }
     }
 
     private func chooseImage() {
@@ -453,5 +533,30 @@ struct UpdateSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// A check circle that fills and pops with the theme's spring, to feel the motion settings.
+struct MotionPreview: View {
+    let animation: Animation
+    let accent: Color
+    @State private var on = false
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                Circle().strokeBorder(accent, lineWidth: 2)
+                Circle().fill(accent).scaleEffect(on ? 1 : 0.15).opacity(on ? 1 : 0)
+                Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                    .opacity(on ? 1 : 0).scaleEffect(on ? 1 : 0.4)
+            }
+            .frame(width: 24, height: 24)
+            RoundedRectangle(cornerRadius: 4)
+                .fill(accent.opacity(0.25))
+                .frame(width: on ? 160 : 40, height: 8)
+            Spacer()
+            Button("Preview") { withAnimation(animation) { on.toggle() } }
+        }
+        .padding(.vertical, 4)
     }
 }

@@ -181,7 +181,7 @@ struct TaskCard: View {
         }
         .padding(CGFloat(layout.cardPadding))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .themedSurface(theme, radius: CGFloat(layout.cardRadius), interactive: true)
+        .themedSurface(theme, radius: CGFloat(layout.cardRadius), interactive: true, role: .card)
         .scaleEffect(hovering ? 1.015 : 1)
         .shadow(color: .black.opacity(hovering ? 0.12 : 0.04), radius: hovering ? 10 : 3, y: hovering ? 4 : 1)
         .opacity(checked && !task.isDone ? 0.55 : 1)

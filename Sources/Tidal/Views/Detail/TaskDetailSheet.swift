@@ -91,7 +91,7 @@ struct TaskDetailSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 TextField("Task name", text: $task.title, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .font(theme.scaled(20, .semibold))
+                    .font(theme.heading(20))
                     .lineLimit(1...4)
                 ZStack(alignment: .topLeading) {
                     if task.notes.isEmpty {

@@ -180,24 +180,57 @@ struct ThemedBackground: View {
 }
 
 extension View {
-    /// Surfaces (cards, panels, popovers) follow the theme's glass setting.
+    /// Surfaces (cards, panels, popovers). Fluid themes use their glass setting; Crisp themes
+    /// draw solid panels with a hairline border and a soft shadow. `.accent` surfaces stay
+    /// glassy even in Crisp, for small floating accents.
     @ViewBuilder
-    func themedSurface(_ theme: Theme, radius: CGFloat? = nil, interactive: Bool = false) -> some View {
+    func themedSurface(_ theme: Theme, radius: CGFloat? = nil, interactive: Bool = false,
+                       role: Theme.SurfaceRole = .panel) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius ?? theme.cornerRadius, style: .continuous)
+        if theme.isCrisp && role != .accent {
+            self.modifier(CrispSurface(theme: theme, role: role, shape: shape))
+        } else {
+            self.modifier(FluidSurface(theme: theme, shape: shape, interactive: interactive))
+        }
+    }
+}
+
+struct CrispSurface: ViewModifier {
+    let theme: Theme
+    let role: Theme.SurfaceRole
+    let shape: RoundedRectangle
+
+    func body(content: Content) -> some View {
+        let depth = theme.shadowDepth
+        let shadowOpacity: Double = (theme.resolvesDark ? 0.45 : 0.12) * depth
+        content
+            .background(theme.surfaceFill(role), in: shape)
+            .overlay(shape.strokeBorder(theme.hairline, lineWidth: CGFloat(theme.borderWidth)))
+            .shadow(color: .black.opacity(shadowOpacity * 0.6), radius: CGFloat(1 + 1 * depth), y: 1)
+            .shadow(color: .black.opacity(shadowOpacity * 0.4), radius: CGFloat(10 * depth), y: CGFloat(4 * depth))
+    }
+}
+
+struct FluidSurface: ViewModifier {
+    let theme: Theme
+    let shape: RoundedRectangle
+    let interactive: Bool
+
+    func body(content: Content) -> some View {
         switch theme.glass {
         case .off:
-            self
-                .background(Color(nsColor: .controlBackgroundColor).opacity(0.92), in: shape)
-                .overlay(shape.strokeBorder(Color.primary.opacity(0.08)))
+            content
+                .background(theme.surfaceFill(.panel).opacity(0.92), in: shape)
+                .overlay(shape.strokeBorder(theme.hairline, lineWidth: CGFloat(theme.borderWidth)))
         case .subtle:
-            self
+            content
                 .background(.regularMaterial, in: shape)
                 .overlay(shape.strokeBorder(Color.primary.opacity(0.06)))
         case .full:
             if interactive {
-                self.glassEffect(.regular.interactive(), in: shape)
+                content.glassEffect(.regular.interactive(), in: shape)
             } else {
-                self.glassEffect(.regular, in: shape)
+                content.glassEffect(.regular, in: shape)
             }
         }
     }
