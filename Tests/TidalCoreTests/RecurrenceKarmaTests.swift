@@ -57,7 +57,9 @@ final class TodoistSyntaxTests: XCTestCase {
 
     func testRecurrenceWithExplicitStart() {
         let p = parser.parse("Review every 2 weeks starting dec 10")
-        XCTAssertEqual(p.recurrence?.text, "every 2 weeks")
+        // "every 2 weeks" is accepted input; the canonical (stored) text for interval 2 is "every other week".
+        XCTAssertEqual(p.recurrence?.text, "every other week")
+        XCTAssertEqual(p.recurrence, RecurrenceRule(interval: 2, unit: .week))
         XCTAssertEqual(p.dueDate, date(2026, 12, 10))
         XCTAssertEqual(p.title, "Review starting")
     }
