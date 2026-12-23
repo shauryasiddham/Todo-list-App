@@ -101,7 +101,7 @@ final class Updater {
             UserDefaults.standard.set(lastChecked, forKey: Prefs.lastUpdateCheck)
 
             let skipped = UserDefaults.standard.string(forKey: Prefs.skippedVersion)
-            if release.isNewer(than: currentVersion), userInitiated || skipped != release.tagName {
+            if let release, release.isNewer(than: currentVersion), userInitiated || skipped != release.tagName {
                 show(.available(release))
             } else if userInitiated {
                 show(.upToDate)
@@ -114,7 +114,8 @@ final class Updater {
         }
     }
 
-    private func fetchLatestRelease(repo: String) async throws -> GitHubRelease {
+    /// The newest published release, or nil when none has been published yet.
+    private func fetchLatestRelease(repo: String) async throws -> GitHubRelease? {
         guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases/latest") else {
             throw UpdateError("The update address is invalid.")
         }
@@ -126,7 +127,7 @@ final class Updater {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         switch status {
         case 200: return try GitHubRelease.decode(data)
-        case 404: throw UpdateError("No releases have been published yet.")
+        case 404: return nil
         case 403, 429: throw UpdateError("GitHub is rate-limiting update checks. Try again later.")
         default: throw UpdateError("GitHub answered with status \(status).")
         }
@@ -295,7 +296,8 @@ final class Updater {
     }
 }
 
-struct UpdateError: Error {
+struct UpdateError: LocalizedError {
     let message: String
+    var errorDescription: String? { message }
     init(_ message: String) { self.message = message }
 }
