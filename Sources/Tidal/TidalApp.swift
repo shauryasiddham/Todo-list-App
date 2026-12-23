@@ -8,6 +8,7 @@ struct TidalApp: App {
     @State private var updater = Updater()
     @State private var themes = ThemeStore()
     @State private var layouts = LayoutStore()
+    @State private var importer: TaskImporter?
     private let container = TidalStore.makeContainer()
 
     init() {
@@ -27,6 +28,11 @@ struct TidalApp: App {
                     NSApp.activate()
                     updater.prepareToQuit = { [container] in try? container.mainContext.save() }
                     updater.startAutomaticChecks()
+                    if importer == nil {
+                        let started = TaskImporter(container: container)
+                        started.start()
+                        importer = started
+                    }
                 }
         }
         .modelContainer(container)
@@ -87,6 +93,9 @@ struct TidalCommands: Commands {
         }
 
         CommandMenu("Developer") {
+            Button("Import Tasks Now") { TaskImporter(container: container).importPending() }
+            Button("Show Import Folder") { TaskImporter.revealFolder() }
+            Divider()
             Button("Add Sample Data") { SampleData.seed(in: container.mainContext) }
             Button("Add 1,000 Stress-Test Tasks") { SampleData.stress(count: 1000, in: container.mainContext) }
             Button("Remove Sample Data") { SampleData.remove(in: container.mainContext) }
