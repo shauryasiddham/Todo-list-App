@@ -51,6 +51,13 @@ public struct RecurrenceRule: Sendable, Equatable, Hashable {
         }
     }
 
+    /// The rule as you'd say it: "every Monday and Thursday".
+    public var spoken: String {
+        let full = ["sun": "Sunday", "mon": "Monday", "tue": "Tuesday", "wed": "Wednesday",
+                    "thu": "Thursday", "fri": "Friday", "sat": "Saturday"]
+        return text.split(separator: " ").map { full[String($0)] ?? String($0) }.joined(separator: " ")
+    }
+
     static func ordinal(_ n: Int) -> String {
         let suffix: String
         switch (n % 10, n % 100) {
