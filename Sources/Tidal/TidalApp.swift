@@ -3,6 +3,7 @@ import SwiftData
 import SwiftUI
 
 @main
+@MainActor
 enum Launcher {
     static func main() {
         if StoreCheck.isRequested { StoreCheck.run() }

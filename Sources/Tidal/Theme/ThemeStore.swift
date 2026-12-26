@@ -12,18 +12,18 @@ final class ThemeStore {
     /// Choosing a custom theme here turns the look off.
     var selectedID: UUID {
         didSet {
-            UserDefaults.standard.set(selectedID.uuidString, forKey: Self.selectedKey)
+            remember(selectedID.uuidString, forKey: Self.selectedKey)
             look = nil
         }
     }
     /// The active design, or nil while a custom theme is in use. Everyone starts 3.0 with Clay.
     var look: Look? {
-        didSet { UserDefaults.standard.set(look?.rawValue ?? "custom", forKey: Self.lookKey) }
+        didSet { remember(look?.rawValue ?? "custom", forKey: Self.lookKey) }
     }
     /// Light, dark or automatic, for the looks. Custom themes bring their own.
     var appearance: Theme.Appearance {
         didSet {
-            UserDefaults.standard.set(appearance.rawValue, forKey: Self.appearanceKey)
+            remember(appearance.rawValue, forKey: Self.appearanceKey)
             applyAppearance()
         }
     }
@@ -45,6 +45,12 @@ final class ThemeStore {
         let storedLook = UserDefaults.standard.string(forKey: Self.lookKey)
         look = storedLook == "custom" ? nil : (storedLook.flatMap(Look.init(rawValue:)) ?? .clay)
         appearance = UserDefaults.standard.string(forKey: Self.appearanceKey).flatMap(Theme.Appearance.init(rawValue:)) ?? .system
+    }
+
+    /// Screenshots try every look; that must not change the user's own choice.
+    private func remember(_ value: String, forKey key: String) {
+        guard !Snapshot.isRequested else { return }
+        UserDefaults.standard.set(value, forKey: key)
     }
 
     var isDark: Bool {
