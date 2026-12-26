@@ -14,12 +14,14 @@ jobs:
       - name: Toolchain
         run: xcodebuild -version && swift --version
       - name: Build Tidal.app
+        id: app
         run: ./scripts/bundle.sh
       - name: Test TidalCore
         run: swift test
       - name: Tasks from 2.2.0 survive the upgrade
         run: ./scripts/check-upgrade.sh
       - name: Photograph every screen
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: build/Tidal.app/Contents/MacOS/Tidal --snapshots "$PWD/build/snapshots"
         timeout-minutes: 5
       - name: Keep the photographs

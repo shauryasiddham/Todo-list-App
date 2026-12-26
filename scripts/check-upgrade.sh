@@ -22,7 +22,24 @@ sleep 4
 kill "$PID" || true
 wait "$PID" 2>/dev/null || true
 
-OUT="$(build/Tidal.app/Contents/MacOS/Tidal --check-store)"
+ls -la "$DATA"
+if ! build/Tidal.app/Contents/MacOS/Tidal --check-store > "$OLD/out.txt" 2> "$OLD/err.txt"; then
+  echo "error: the new version could not read the old database"
+  cat "$OLD/out.txt" "$OLD/err.txt"
+  sleep 8
+  for report in "$HOME/Library/Logs/DiagnosticReports"/Tidal*.ips; do
+    [[ -e "$report" ]] && python3 - "$report" <<'PY'
+import json, sys
+body = json.loads(open(sys.argv[1]).read().split("\n", 1)[1])
+print("error: crash", body.get("exception"), body.get("asi"))
+images = body["usedImages"]
+for f in body["threads"][body["faultingThread"]]["frames"][:25]:
+    print("error: frame", images[f["imageIndex"]].get("name"), f.get("symbol"), f.get("sourceLine", ""))
+PY
+  done
+  exit 1
+fi
+OUT="$(cat "$OLD/out.txt")"
 echo "$OUT"
 grep -q "^tasks: 3$" <<<"$OUT"
 grep -q "^Maths worksheet 3 | School | p2 | 2030-12-0[45]T.* | false | - | From Mr Tan | automatic$" <<<"$OUT"

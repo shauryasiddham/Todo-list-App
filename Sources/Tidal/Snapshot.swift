@@ -214,13 +214,16 @@ enum StoreCheck {
     static var isRequested: Bool { CommandLine.arguments.contains("--check-store") }
 
     static func run() -> Never {
-        let context = TidalStore.makeContainer().mainContext
+        // A context doesn't keep its container alive, so hold on to it until the end.
+        let container = TidalStore.makeContainer()
+        let context = container.mainContext
         let tasks = (try? context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.title)]))) ?? []
         print("tasks: \(tasks.count)")
         for t in tasks {
             let due = t.dueDate.map { $0.formatted(.iso8601) } ?? "-"
             print("\(t.title) | \(t.project?.name ?? "-") | p\(t.priority) | \(due) | \(t.hasTime) | \(t.recurrenceText ?? "-") | \(t.notes) | \(t.reminder)")
         }
+        withExtendedLifetime(container) {}
         exit(0)
     }
 }
