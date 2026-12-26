@@ -2,48 +2,64 @@ import AppKit
 import SwiftUI
 import TidalCore
 
-/// A single-line text field that colours recognised quick-add tokens as you type,
-/// e.g. **tomorrow 5pm** in green, **#Work** in the project colour, **p1** in red.
+/// A single-line text field that underlines the words Tidal understands as you type,
+/// e.g. "fri 6pm", "#School" or "p1".
 struct TokenHighlightField: NSViewRepresentable {
     @Binding var text: String
     var placeholder: String
-    var fontSize: CGFloat = 15
-    var weight: NSFont.Weight = .medium
-    var focusTick: Int = 0
-    var tokenColor: (TokenKind) -> NSColor
+    var font: NSFont
+    var textColor: NSColor
+    var placeholderColor: NSColor
+    var tokenColor: NSColor
+    var focusTick: Int
+    var onFocus: (Bool) -> Void
     var onSubmit: () -> Void
     var onEscape: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField()
+    func makeNSView(context: Context) -> FocusReportingField {
+        let field = FocusReportingField()
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.isBezeled = false
-        field.lineBreakMode = .byTruncatingTail
         field.usesSingleLineMode = true
+        field.lineBreakMode = .byClipping
         field.cell?.wraps = false
         field.cell?.isScrollable = true
-        field.font = .systemFont(ofSize: fontSize, weight: weight)
-        field.placeholderString = placeholder
+        field.allowsEditingTextAttributes = true
         field.delegate = context.coordinator
         field.stringValue = text
+        field.onFocus = { [weak coordinator = context.coordinator] in coordinator?.parent.onFocus(true) }
+        apply(to: field)
         return field
     }
 
-    func updateNSView(_ field: NSTextField, context: Context) {
+    func updateNSView(_ field: FocusReportingField, context: Context) {
         context.coordinator.parent = self
-        if field.stringValue != text {
-            field.stringValue = text
-            context.coordinator.highlight(field)
-        }
-        field.placeholderString = placeholder
-        field.font = .systemFont(ofSize: fontSize, weight: weight)
+        apply(to: field)
+        if field.stringValue != text { field.stringValue = text }
+        context.coordinator.highlight(field)
         if context.coordinator.lastFocusTick != focusTick {
             context.coordinator.lastFocusTick = focusTick
             DispatchQueue.main.async { field.window?.makeFirstResponder(field) }
+        }
+    }
+
+    private func apply(to field: NSTextField) {
+        field.font = font
+        field.textColor = textColor
+        field.placeholderAttributedString = NSAttributedString(
+            string: placeholder, attributes: [.font: font, .foregroundColor: placeholderColor])
+        field.setAccessibilityLabel("Add a task")
+    }
+
+    final class FocusReportingField: NSTextField {
+        var onFocus: () -> Void = {}
+        override func becomeFirstResponder() -> Bool {
+            let became = super.becomeFirstResponder()
+            if became { DispatchQueue.main.async { [weak self] in self?.onFocus() } }
+            return became
         }
     }
 
@@ -53,7 +69,7 @@ struct TokenHighlightField: NSViewRepresentable {
 
         init(_ parent: TokenHighlightField) {
             self.parent = parent
-            self.lastFocusTick = parent.focusTick - 1   // focus on first appearance
+            self.lastFocusTick = parent.focusTick
         }
 
         func controlTextDidChange(_ notification: Notification) {
@@ -62,33 +78,38 @@ struct TokenHighlightField: NSViewRepresentable {
             highlight(field)
         }
 
+        func controlTextDidEndEditing(_ notification: Notification) {
+            parent.onFocus(false)
+        }
+
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            if selector == #selector(NSResponder.insertNewline(_:)) {
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)):
                 parent.onSubmit()
                 return true
-            }
-            if selector == #selector(NSResponder.cancelOperation(_:)) {
+            case #selector(NSResponder.cancelOperation(_:)):
                 parent.onEscape()
                 return true
+            default:
+                return false
             }
-            return false
         }
 
         func highlight(_ field: NSTextField) {
-            guard let editor = field.currentEditor() as? NSTextView, let storage = editor.textStorage else { return }
+            guard let editor = field.currentEditor() as? NSTextView, let storage = editor.textStorage,
+                  !editor.hasMarkedText() else { return }
             let string = storage.string
             let full = NSRange(location: 0, length: storage.length)
             storage.beginEditing()
-            storage.removeAttribute(.backgroundColor, range: full)
-            storage.addAttribute(.foregroundColor, value: NSColor.labelColor, range: full)
+            storage.setAttributes([.font: parent.font, .foregroundColor: parent.textColor], range: full)
             for token in QuickAddParser().parse(string).tokens {
                 let range = NSRange(token.range, in: string)
                 guard range.location != NSNotFound, NSMaxRange(range) <= storage.length else { continue }
-                let color = parent.tokenColor(token.kind)
-                storage.addAttribute(.foregroundColor, value: color, range: range)
-                storage.addAttribute(.backgroundColor, value: color.withAlphaComponent(0.14), range: range)
+                storage.addAttributes([.underlineStyle: NSUnderlineStyle.thick.rawValue, .underlineColor: parent.tokenColor], range: range)
             }
             storage.endEditing()
+            editor.insertionPointColor = parent.tokenColor
+            editor.typingAttributes = [.font: parent.font, .foregroundColor: parent.textColor]
         }
     }
 }

@@ -1,0 +1,329 @@
+import SwiftData
+import SwiftUI
+import TidalCore
+
+/// A project (or the Inbox), as a list or a board.
+struct ProjectPage: View {
+    @Bindable var project: Project
+
+    @Environment(AppState.self) private var app
+    @Environment(\.modelContext) private var context
+    @Environment(\.palette) private var p
+    @Environment(\.layout) private var layout
+    @Query private var tasks: [TaskItem]
+    @State private var hovering = false
+
+    init(project: Project) {
+        self.project = project
+        let id = project.persistentModelID
+        _tasks = Query(
+            filter: #Predicate<TaskItem> { $0.project?.persistentModelID == id && $0.parent == nil && !$0.isDone },
+            sort: [SortDescriptor(\TaskItem.sortIndex)], animation: Motion.settle)
+    }
+
+    private var isBoard: Bool { project.viewMode == .board }
+
+    var body: some View {
+        let shown = tasks.filter(app.isVisible)
+        let bySection = Dictionary(grouping: shown) { $0.section?.persistentModelID }
+        let sections = project.sortedSections
+        let loose = bySection[nil] ?? []
+
+        Page(width: isBoard ? 1080 : nil) {
+            header
+            PageInput(placeholder: project.isInbox ? "Add a task" : "Add to \(project.name)", defaults: defaults,
+                      focusTick: app.inlineComposerTick, onAdd: announce)
+                .padding(.top, 24)
+                .padding(.bottom, 4)
+            if isBoard {
+                board(sections, bySection)
+            } else {
+                list(sections, loose, bySection)
+                if shown.isEmpty && sections.isEmpty {
+                    EmptyNote(title: project.isInbox ? "Nothing waiting." : "Nothing here yet.",
+                              message: project.isInbox ? "Tasks without a project land here." : "Type above to add the first one.")
+                }
+            }
+        }
+        .walks(loose + sections.filter { !$0.isCollapsed || isBoard }.flatMap { bySection[$0.persistentModelID] ?? [] }, in: app)
+    }
+
+    private var section: TaskSection? {
+        app.composerSection.flatMap { id in project.sections.first { $0.persistentModelID == id } }
+    }
+
+    private var defaults: ComposerDefaults { ComposerDefaults(project: project, section: section) }
+
+    private func announce(_ task: TaskItem) {
+        if task.project != project { app.say("Added to \(task.project?.name ?? "Inbox").") }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Heading(project.isInbox ? "Inbox" : project.name, size: 36)
+            Spacer(minLength: 12)
+            ProjectActions(project: project)
+                .opacity(hovering ? 1 : 0.55)
+            HStack(spacing: 10) {
+                Button("List") { setMode(.list) }.buttonStyle(QuietButton(isOn: !isBoard))
+                Button("Board") { setMode(.board) }.buttonStyle(QuietButton(isOn: isBoard))
+            }
+        }
+        .font(p.body(14))
+        .contentShape(.rect)
+        .onHover { hovering = $0 }
+        .animation(Motion.standard, value: hovering)
+    }
+
+    private func setMode(_ mode: ViewMode) {
+        withAnimation(.tidal) { project.viewMode = mode }
+    }
+
+    // MARK: List
+
+    @ViewBuilder
+    private func list(_ sections: [TaskSection], _ loose: [TaskItem], _ bySection: [PersistentIdentifier?: [TaskItem]]) -> some View {
+        if !loose.isEmpty {
+            Color.clear.frame(height: 24)
+            CardStack(tasks: loose, place: .project)
+        }
+        ForEach(sections) { section in
+            SectionHeading(section: section, count: bySection[section.persistentModelID]?.count ?? 0)
+            if !section.isCollapsed {
+                CardStack(tasks: bySection[section.persistentModelID] ?? [], place: .project)
+            }
+        }
+    }
+
+    // MARK: Board
+
+    private func board(_ sections: [TaskSection], _ bySection: [PersistentIdentifier?: [TaskItem]]) -> some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 18) {
+                if sections.isEmpty || bySection[nil]?.isEmpty == false {
+                    lane(nil, bySection[nil] ?? [])
+                }
+                ForEach(sections) { lane($0, bySection[$0.persistentModelID] ?? []) }
+            }
+            .padding(.vertical, 6)
+        }
+        .scrollIndicators(.automatic)
+        .scrollClipDisabled()
+    }
+
+    private func lane(_ section: TaskSection?, _ tasks: [TaskItem]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let section {
+                SectionHeading(section: section, count: tasks.count, collapses: false)
+            } else {
+                GroupHeading(title: "No section")
+            }
+            ForEach(tasks) { task in
+                BoardCard(task: task)
+                    .padding(.bottom, layout.cardSpacing)
+                    .transition(.opacity)
+            }
+            Color.clear.frame(height: 60)
+        }
+        .padding(.horizontal, 6)
+        .frame(width: layout.columnWidth, alignment: .top)
+        .modifier(TaskDrop(radius: 16) { TaskOps.move($0, to: project, section: section, in: context) })
+    }
+}
+
+/// The "⋯" menu for a project.
+struct ProjectActions: View {
+    let project: Project
+
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        Menu { ProjectMenuItems(project: project) } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(p.quiet)
+                .frame(width: 26, height: 22)
+                .contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel("Project options")
+    }
+}
+
+struct ProjectMenuItems: View {
+    let project: Project
+
+    @Environment(AppState.self) private var app
+    @Environment(\.modelContext) private var context
+
+    var body: some View {
+        Button("Add section") {
+            let section = TaskSection(name: "New section", project: project)
+            withAnimation(.tidal) { context.insert(section) }
+            try? context.save()
+            app.renamingSectionID = section.persistentModelID
+        }
+        if !project.isInbox {
+            Button("Edit project…") { app.openProjectEditor(project) }
+            Button("Add sub-project…") { app.openProjectEditor(parent: project) }
+            Button(project.isFavorite ? "Unpin from top" : "Pin to top") {
+                withAnimation(.tidal) { project.isFavorite.toggle() }
+            }
+            Divider()
+            Button("Archive") {
+                leave()
+                withAnimation(.tidal) { project.isArchived = true }
+                app.say("Archived. Find it under More.") { withAnimation(.tidal) { project.isArchived = false } }
+            }
+            Button("Delete project…", role: .destructive) { app.projectToDelete = project }
+        }
+    }
+
+    private func leave() {
+        if app.destination == .project(project.persistentModelID) { app.go(.today) }
+    }
+}
+
+/// A section's name. Click to fold, double-click to rename.
+struct SectionHeading: View {
+    @Bindable var section: TaskSection
+    let count: Int
+    var collapses = true
+
+    @Environment(AppState.self) private var app
+    @Environment(\.modelContext) private var context
+    @Environment(\.palette) private var p
+    @FocusState private var naming: Bool
+    @State private var hovering = false
+
+    init(section: TaskSection, count: Int, collapses: Bool = true) {
+        self.section = section
+        self.count = count
+        self.collapses = collapses
+    }
+
+    private var isRenaming: Bool { app.renamingSectionID == section.persistentModelID }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            if isRenaming {
+                TextField("Section name", text: $section.name)
+                    .textFieldStyle(.plain)
+                    .font(p.body(13, .semibold))
+                    .focused($naming)
+                    .onSubmit(finishNaming)
+                    .onExitCommand(perform: finishNaming)
+                    .onAppear { naming = true }
+                    .onChange(of: naming) { _, on in if !on { finishNaming() } }
+            } else {
+                Text(section.name)
+                    .font(p.body(13, .semibold))
+                    .foregroundStyle(p.text)
+                    .onTapGesture(count: 2) { app.renamingSectionID = section.persistentModelID }
+                    .onTapGesture { fold() }
+                if collapses && section.isCollapsed { Text("\(count)").font(p.body(13)).foregroundStyle(p.quiet) }
+            }
+            Spacer(minLength: 4)
+            HStack(spacing: 12) {
+                Button("Add") {
+                    app.composerSection = section.persistentModelID
+                    app.inlineComposerTick += 1
+                }
+                .buttonStyle(QuietButton())
+                Menu { items } label: {
+                    Image(systemName: "ellipsis").foregroundStyle(p.quiet).frame(width: 20, height: 16).contentShape(.rect)
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.plain)
+                .fixedSize()
+                .accessibilityLabel("Section options")
+            }
+            .font(p.body(13))
+            .opacity(hovering ? 1 : 0)
+        }
+        .padding(.leading, 2)
+        .padding(.top, 24)
+        .padding(.bottom, 9)
+        .contentShape(.rect)
+        .onHover { hovering = $0 }
+        .animation(Motion.standard, value: hovering)
+        .modifier(TaskDrop { TaskOps.move($0, to: section.project, section: section, in: context) })
+        .contextMenu { items }
+    }
+
+    @ViewBuilder
+    private var items: some View {
+        Button("Rename") { app.renamingSectionID = section.persistentModelID }
+        if collapses { Button(section.isCollapsed ? "Show tasks" : "Hide tasks") { fold() } }
+        Divider()
+        Button("Delete section, keep tasks", role: .destructive) { withAnimation(.tidal) { context.delete(section) } }
+    }
+
+    private func fold() {
+        guard collapses else { return }
+        withAnimation(.tidal) { section.isCollapsed.toggle() }
+    }
+
+    private func finishNaming() {
+        guard isRenaming else { return }
+        if section.name.trimmingCharacters(in: .whitespaces).isEmpty { section.name = "Section" }
+        app.renamingSectionID = nil
+    }
+}
+
+struct BoardCard: View {
+    let task: TaskItem
+
+    @Environment(AppState.self) private var app
+    @Environment(\.modelContext) private var context
+    @Environment(\.palette) private var p
+    @Environment(\.layout) private var layout
+    @State private var hovering = false
+
+    var body: some View {
+        let id = task.persistentModelID
+        let noticed = hovering || app.detailTaskID == id || app.selectedTaskID == id
+        let checked = app.isChecked(task)
+
+        HStack(alignment: .top, spacing: 11) {
+            CheckCircle(checked: checked, tint: noticed ? p.priority(task.priority) : nil, size: layout.checkboxSize,
+                        label: "Complete \(task.title)") { app.toggle(task, in: context) }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(task.title.isEmpty ? "Untitled" : task.title)
+                    .font(p.body(layout.titleSize - 0.5))
+                    .foregroundStyle(checked ? p.quiet : p.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let due = dueText {
+                    Text(due.text).font(p.body(layout.metaSize)).foregroundStyle(due.late ? p.tintText : p.quiet)
+                }
+            }
+            .padding(.top, 1)
+            Spacer(minLength: 0)
+        }
+        .padding(layout.cardPadding)
+        .modifier(CardSurface(raised: noticed, open: false, radius: layout.cardRadius))
+        .opacity(checked ? 0.6 : 1)
+        .contentShape(.rect)
+        .onTapGesture { app.open(task) }
+        .onHover { inside in
+            withAnimation(Motion.standard) { hovering = inside }
+            if inside { app.hoveredTaskID = id } else if app.hoveredTaskID == id { app.hoveredTaskID = nil }
+        }
+        .draggable(task.uuid.uuidString) { DragPreview(title: task.title) }
+        .contextMenu { TaskContextMenu(task: task) }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var dueText: (text: String, late: Bool)? {
+        guard let due = task.dueDate else { return nil }
+        let f = DueFormatter.shared
+        if let hint = f.hint(for: due, hasTime: task.hasTime, showsDay: true) { return (hint.text, hint.isLate) }
+        return (f.dayLabel(for: due) + (task.hasTime ? ", \(f.timeLabel(for: due))" : ""), false)
+    }
+}

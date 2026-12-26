@@ -21,6 +21,12 @@ enum Prefs {
     static let celebrateGoal = "celebrateGoal"
     static let completionDelay = "completionDelay"
 
+    // Opening tasks & reminders
+    static let openStyle = "openStyle"
+    static let reminders = "reminders"
+    static let eveningHour = "reminderEveningHour"
+    static let morningHour = "reminderMorningHour"
+
     // Karma
     static let karmaEnabled = "karmaEnabled"
     static let dailyGoal = "dailyGoal"
@@ -43,7 +49,7 @@ enum Prefs {
     }
 
     static var effect: CompletionEffect {
-        CompletionEffect(rawValue: d.string(forKey: completionEffect) ?? "") ?? .confetti
+        CompletionEffect(rawValue: d.string(forKey: completionEffect) ?? "") ?? .none
     }
 
     static var sound: CompletionSound {
@@ -51,7 +57,10 @@ enum Prefs {
     }
 
     static var hapticsEnabled: Bool { bool(haptics, true) }
-    static var celebrateGoalEnabled: Bool { bool(celebrateGoal, true) }
+    static var celebrateGoalEnabled: Bool { bool(celebrateGoal, false) }
+    static var remindersEnabled: Bool { bool(reminders, true) }
+    static var eveningHourValue: Int { d.object(forKey: eveningHour) as? Int ?? 18 }
+    static var morningHourValue: Int { d.object(forKey: morningHour) as? Int ?? 9 }
     static var autoCheckUpdates: Bool { bool(autoUpdates, true) }
 
     static var completionDelaySeconds: Double {

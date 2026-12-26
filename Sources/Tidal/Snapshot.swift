@@ -1,0 +1,226 @@
+import AppKit
+import SwiftData
+import SwiftUI
+import TidalCore
+
+/// `Tidal --snapshots <folder>`: opens the real window with made-up tasks held in memory,
+/// photographs each screen, and quits. Lets the design be checked on a build machine.
+@MainActor
+enum Snapshot {
+    nonisolated static var isRequested: Bool { CommandLine.arguments.contains("--snapshots") }
+
+    private static var folder: URL {
+        let i = CommandLine.arguments.firstIndex(of: "--snapshots") ?? 0
+        let path = CommandLine.arguments.indices.contains(i + 1) ? CommandLine.arguments[i + 1] : "snapshots"
+        return URL(fileURLWithPath: path, isDirectory: true)
+    }
+
+    private static var started = false
+
+    static func start(app: AppState, themes: ThemeStore, container: ModelContainer) {
+        guard !started else { return }
+        started = true
+        Task {
+            await run(app: app, themes: themes, context: container.mainContext)
+            exit(0)
+        }
+    }
+
+    private static func run(app: AppState, themes: ThemeStore, context: ModelContext) async {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Only this process sees these; nothing is written to the user's settings.
+        let defaults = UserDefaults.standard
+        func style(_ s: OpenStyle) {
+            var domain = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+            domain[Prefs.openStyle] = s.rawValue
+            defaults.setVolatileDomain(domain, forName: UserDefaults.argumentDomain)
+        }
+        let school = seed(context)
+        let tasks = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
+        func task(_ title: String) -> TaskItem? { tasks.first { $0.title.hasPrefix(title) } }
+
+        await pause(2.5)
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) else {
+            print("No window to photograph")
+            exit(1)
+        }
+        window.setContentSize(NSSize(width: 1120, height: 760))
+        window.center()
+
+        for look in Look.allCases {
+            for mode in [Theme.Appearance.light, .dark] {
+                themes.look = look
+                themes.appearance = mode
+                app.go(.today)
+                app.selectedTaskID = task("Call Grandma")?.persistentModelID
+                await shoot(window, "look-\(look.rawValue)-\(mode.rawValue)")
+            }
+        }
+        themes.look = .clay
+        themes.appearance = .light
+        app.go(.today)
+        if let physics = task("Finish the physics") {
+            style(.grow)
+            app.open(physics)
+            await shoot(window, "open-grow")
+            app.closeTask()
+            style(.beside)
+            app.open(physics)
+            await shoot(window, "open-beside")
+            app.closeTask()
+            style(.popup)
+            app.open(physics)
+            await shoot(window, "open-popup")
+            app.closeTask()
+        }
+        style(.grow)
+        app.inlineComposerTick += 1
+        await pause(0.6)
+        for ch in "Gym every mon 7pm #fit p2" { type(ch, in: window) }
+        await shoot(window, "typing")
+        for _ in 0..<30 { type("\u{7F}", in: window) }
+        window.makeFirstResponder(nil)
+        app.go(.upcoming)
+        await shoot(window, "upcoming")
+        app.go(.project(school.persistentModelID))
+        await shoot(window, "project-list")
+        school.viewMode = .board
+        await shoot(window, "project-board")
+        school.viewMode = .list
+        app.go(.inbox)
+        await shoot(window, "inbox-empty")
+        app.go(.progress)
+        await shoot(window, "progress")
+        app.go(.settings)
+        window.setContentSize(NSSize(width: 1120, height: 1180))
+        await shoot(window, "settings")
+        themes.appearance = .dark
+        await shoot(window, "settings-dark")
+        themes.appearance = .light
+        window.setContentSize(NSSize(width: 760, height: 620))
+        app.go(.today)
+        await shoot(window, "small-window")
+        window.setContentSize(NSSize(width: 1120, height: 760))
+        if let done = task("Read chapter") {
+            app.toggle(done, in: context)
+            await pause(0.35)
+            await shoot(window, "completing", wait: 0)
+            await shoot(window, "completed-toast", wait: 1.5)
+        }
+        themes.look = nil
+        await shoot(window, "custom-theme")
+        SampleData.stress(count: 1000, in: context)
+        let clock = ContinuousClock()
+        let begun = clock.now
+        themes.look = .clay
+        app.go(.upcoming)
+        await pause(0.05)
+        print("stress: first layout of 1,000 tasks took \(clock.now - begun)")
+        await shoot(window, "stress")
+        print("done")
+    }
+
+    private static func pause(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
+
+    private static func type(_ character: Character, in window: NSWindow) {
+        guard let editor = window.firstResponder as? NSTextView else { return }
+        if character == "\u{7F}" { editor.deleteBackward(nil) } else { editor.insertText(String(character), replacementRange: editor.selectedRange()) }
+    }
+
+    private static func shoot(_ window: NSWindow, _ name: String, wait: Double = 0.9) async {
+        await pause(wait)
+        let file = folder.appending(path: "\(name).png")
+        let tool = Process()
+        tool.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        tool.arguments = ["-x", "-o", "-l\(window.windowNumber)", file.path]
+        try? tool.run()
+        while tool.isRunning { await pause(0.05) }
+        if !FileManager.default.fileExists(atPath: file.path), let view = window.contentView,
+           let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: file)
+            print("\(name): drawn without screen capture")
+        } else {
+            print("\(name): ok")
+        }
+    }
+
+    /// The same made-up tasks as the design preview.
+    private static func seed(_ context: ModelContext) -> Project {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        func day(_ n: Int, _ hour: Int = 0) -> Date {
+            let d = calendar.date(byAdding: .day, value: n, to: today) ?? today
+            return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: d) ?? d
+        }
+        let school = Project(name: "School", color: .blue), personal = Project(name: "Personal", color: .orange)
+        let fitness = Project(name: "Fitness", color: .green)
+        for (i, project) in [school, personal, fitness].enumerated() {
+            project.sortIndex = Double(i)
+            context.insert(project)
+        }
+        let week = TaskSection(name: "This week", project: school), later = TaskSection(name: "Later", project: school)
+        week.sortIndex = 0
+        later.sortIndex = 1
+        context.insert(week)
+        context.insert(later)
+        var order = 0.0
+        @discardableResult
+        func add(_ title: String, _ project: Project, _ due: Date?, timed: Bool = false, p: Int = 4,
+                 section: TaskSection? = nil, every: String? = nil, notes: String = "") -> TaskItem {
+            let t = TaskItem(title: title, project: project, section: section, dueDate: due, hasTime: timed, priority: p,
+                             recurrence: every.flatMap(RecurrenceRule.init))
+            t.notes = notes
+            t.sortIndex = order
+            order += 1
+            context.insert(t)
+            return t
+        }
+        add("Return library book", personal, day(-1))
+        let physics = add("Finish the physics lab report", school, day(0), p: 1, section: week,
+                          notes: "The graph needs units on both axes. Section 3 is still in bullet points.")
+        for (i, name) in ["Method", "Results", "Discussion", "Check references"].enumerated() {
+            let sub = TaskItem(title: name, project: school, section: week, parent: physics)
+            sub.isDone = i < 2
+            sub.sortIndex = Double(i)
+            context.insert(sub)
+        }
+        context.insert(TaskComment(text: "Mr Tan said two pages is enough.", task: physics))
+        add("Call Grandma", personal, day(0, 23), timed: true, p: 2, every: "every sun")
+        add("Push day", fitness, day(0, 23), timed: true, every: "every week")
+        add("Read chapter 4 of History", school, day(0), section: week)
+        add("Maths worksheet 3", school, day(1), p: 2, section: week)
+        add("Buy a birthday present for Maya", personal, day(2), p: 3)
+        add("English essay: first draft", school, day(3), p: 1, section: week)
+        add("Revise for the chemistry quiz", school, day(5), p: 2, section: later)
+        add("Pick a topic for the science fair", school, day(9), section: later)
+        add("Plan the summer trip", personal, nil)
+        for (back, count) in [4, 6, 5, 7, 5, 6, 3].reversed().enumerated() {
+            for _ in 0..<count {
+                let log = CompletionLog(title: "Sample", taskUUID: nil)
+                log.date = back == 0 ? .now : day(-back, 12)
+                context.insert(log)
+            }
+        }
+        try? context.save()
+        return school
+    }
+}
+
+/// `Tidal --check-store`: opens the real database the way the app does, prints what's inside, and quits.
+/// Used to prove that a database from an older version opens with everything intact.
+@MainActor
+enum StoreCheck {
+    static var isRequested: Bool { CommandLine.arguments.contains("--check-store") }
+
+    static func run() -> Never {
+        let context = TidalStore.makeContainer().mainContext
+        let tasks = (try? context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.title)]))) ?? []
+        print("tasks: \(tasks.count)")
+        for t in tasks {
+            let due = t.dueDate.map { $0.formatted(.iso8601) } ?? "-"
+            print("\(t.title) | \(t.project?.name ?? "-") | p\(t.priority) | \(due) | \(t.hasTime) | \(t.recurrenceText ?? "-") | \(t.notes) | \(t.reminder)")
+        }
+        exit(0)
+    }
+}

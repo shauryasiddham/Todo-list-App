@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Proves that tasks made in Tidal 2.2.0 open intact in this build. Build machines only:
+# it works on the real Tidal folder, so it refuses to run anywhere that isn't CI.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ "${CI:-}" == "true" ]] || { echo "Only runs on CI."; exit 1; }
+
+DATA="$HOME/Library/Application Support/Tidal"
+OLD="$(mktemp -d)"
+curl -fsSL -o "$OLD/Tidal.zip" "https://github.com/shauryasiddham/Todo-list-App/releases/download/v2.2.0/Tidal.zip"
+ditto -x -k "$OLD/Tidal.zip" "$OLD"
+mkdir -p "$DATA/Import"
+cat > "$DATA/Import/a.json" <<'JSON'
+{"version":1,"tasks":[
+ {"id":"1","text":"Maths worksheet 3 dec 5 2030 #School p2","notes":"From Mr Tan"},
+ {"id":"2","text":"Call Grandma every sun 6pm #Personal /Family p1"},
+ {"id":"3","text":"Plan the trip"}]}
+JSON
+"$OLD/Tidal.app/Contents/MacOS/Tidal" & PID=$!
+for _ in $(seq 40); do [[ -e "$DATA/Import/a.json" ]] || break; sleep 1; done
+sleep 4
+kill "$PID" || true
+wait "$PID" 2>/dev/null || true
+
+OUT="$(build/Tidal.app/Contents/MacOS/Tidal --check-store)"
+echo "$OUT"
+grep -q "^tasks: 3$" <<<"$OUT"
+grep -q "^Maths worksheet 3 | School | p2 | 2030-12-0[45]T.* | false | - | From Mr Tan | automatic$" <<<"$OUT"
+grep -q "^Call Grandma | Personal | p1 | .* | true | every sun |  | automatic$" <<<"$OUT"
+grep -q "^Plan the trip | Inbox | p4 | - | false | - |  | automatic$" <<<"$OUT"
+echo "✓ A 2.2.0 database opens with every task intact"

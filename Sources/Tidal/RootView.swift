@@ -10,169 +10,291 @@ struct RootView: View {
     @Environment(Updater.self) private var updater
     @Environment(\.modelContext) private var context
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(Prefs.startPage) private var startPage = "today"
+    @AppStorage(Prefs.openStyle) private var openStyle: OpenStyle = .grow
 
     @State private var today = Calendar.current.startOfDay(for: .now)
     @State private var keys = KeyMonitor()
-    @State private var didSetStartPage = false
+    @State private var didStart = false
 
     var body: some View {
-        @Bindable var app = app
-        let theme = effectiveTheme
-        let layout = layouts.prefs
+        let project = currentProject
+        let palette = themes.palette(for: project)
+        let theme = themes.theme(for: project)
+        let layout = themes.look == nil ? layouts.prefs : Look.layout
 
-        NavigationSplitView {
-            SidebarView(today: today)
-                .navigationSplitViewColumnWidth(CGFloat(layouts.prefs.sidebarWidth))
-        } detail: {
-            ZStack {
-                // Keyed by theme so switching projects cross-fades backgrounds.
-                ThemedBackground()
-                    .id(theme.id)
-                    .transition(.opacity)
-                destinationView
-                    .id(app.destination)
-                    .transition(.opacity)
+        window(palette)
+            .modifier(Sheets(defaults: quickAddDefaults))
+            .background { background(palette) }
+            .environment(\.palette, palette)
+            .environment(\.theme, theme)
+            .environment(\.layout, layout)
+            .tint(palette.tint)
+            .onChange(of: theme, initial: true) { applyMotion(theme) }
+            .onChange(of: reduceMotion) { applyMotion(theme) }
+            .onChange(of: colorScheme, initial: true) { _, new in themes.systemIsDark = new == .dark }
+            .onChange(of: app.destination) { app.flushPending(in: context) }
+            .onAppear(perform: start)
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+                today = Calendar.current.startOfDay(for: .now)
             }
-            .overlay(alignment: .top) {
-                if updater.bannerVisible {
-                    UpdateBanner()
-                        .padding(.horizontal, 20)
-                        .padding(.top, 10)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                app.flushPending(in: context)
+                app.removeHidden(in: context)
+                try? context.save()
             }
-            .animation(.tidal, value: updater.bannerVisible)
-            .animation(.easeOut(duration: 0.15), value: app.destination)
-            .toolbar(removing: .title)
+    }
+
+    private func applyMotion(_ theme: Theme) {
+        Motion.apply(theme, isLook: themes.look != nil, reduceMotion: reduceMotion)
+    }
+
+    private func start() {
+        context.undoManager = undoManager
+        keys.install(app: app, context: context)
+        guard !didStart else { return }
+        didStart = true
+        themes.applyAppearance()
+        switch startPage {
+        case "inbox": app.destination = .inbox
+        case "upcoming": app.destination = .upcoming
+        default: app.destination = .today
         }
-        .background {
-            ThemedBackground()
-                .id(theme.id)
+    }
+
+    // MARK: Window
+
+    private func window(_ p: Palette) -> some View {
+        HStack(spacing: 0) {
+            if app.showSidebar {
+                SidebarView(today: today).transition(.move(edge: .leading).combined(with: .opacity))
+            }
+            page
+                .id(app.destination)
                 .transition(.opacity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .top) { banner }
+                .overlay(alignment: .bottom) { ToastView() }
+            if let task = openTask, presentation(of: task) == .beside {
+                SidePanel(task: task).transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
-        .animation(.easeInOut(duration: 0.6), value: theme)
-        .onChange(of: theme, initial: true) { _, new in Motion.apply(new) }
-        .tracking(CGFloat(theme.letterSpacing))
-        .lineSpacing(CGFloat(theme.lineSpacing))
-        .environment(\.theme, theme)
-        .environment(\.layout, layout)
-        .preferredColorScheme(theme.appearance.colorScheme)
-        .tint(theme.accentColor)
-        .fontDesign(theme.font.design)
+        .ignoresSafeArea(edges: .top)
         .overlay {
-            if app.showGoalCelebration {
-                GoalCelebration(accent: theme.accentColor) { app.showGoalCelebration = false }
-            }
+            if let task = openTask, presentation(of: task) == .popup { PopupPanel(task: task).transition(.opacity) }
         }
-        .sheet(isPresented: detailPresented) {
-            if let task = detailTask {
-                TaskDetailSheet(task: task) { app.detailTaskID = nil }
-                    .environment(\.theme, theme)
-                    .environment(\.layout, layout)
-                    .environment(app)
-            }
+        .overlay {
+            if app.showGoalCelebration { GoalCelebration(accent: p.tint) { app.showGoalCelebration = false } }
         }
-        .sheet(isPresented: $app.showQuickAdd) {
-            QuickAddSheet(defaults: composerDefaults) { app.showQuickAdd = false }
-                .environment(\.theme, theme)
-                .environment(\.layout, layout)
-                .environment(app)
-        }
-        .sheet(isPresented: $app.showSearch) {
-            SearchPalette { app.showSearch = false }
-                .environment(\.theme, theme)
-                .environment(\.layout, layout)
-                .environment(app)
-        }
-        .sheet(isPresented: $app.showProjectEditor) {
-            ProjectEditor(project: app.editingProject, parent: app.newProjectParent) { saved in
-                app.showProjectEditor = false
-                if let saved, app.editingProject == nil { app.destination = .project(saved.persistentModelID) }
-            }
-            .environment(\.theme, theme)
-            .environment(\.layout, layout)
-        }
-        .sheet(isPresented: $app.showTemplates) {
-            TemplateGallery { created in
-                app.showTemplates = false
-                if let created { app.destination = .project(created.persistentModelID) }
-            }
-            .environment(\.theme, theme)
-            .environment(\.layout, layout)
-        }
-        .onAppear {
-            context.undoManager = undoManager
-            keys.install(app: app, context: context)
-            if !didSetStartPage {
-                didSetStartPage = true
-                switch startPage {
-                case "inbox": app.destination = .inbox
-                case "upcoming": app.destination = .upcoming
-                default: app.destination = .today
-                }
-            }
-        }
-        .onChange(of: app.destination) { app.flushPending(in: context) }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
-            today = Calendar.current.startOfDay(for: .now)
+        .animation(.easeOut(duration: 0.2), value: app.destination)
+        .clipped()
+    }
+
+    @ViewBuilder
+    private func background(_ p: Palette) -> some View {
+        if p.usesThemeBackground { ThemedBackground() } else { p.page.ignoresSafeArea() }
+    }
+
+    @ViewBuilder
+    private var banner: some View {
+        if updater.bannerVisible {
+            UpdateBanner()
+                .padding(.horizontal, 20)
+                .padding(.top, 14)
+                .transition(.move(edge: .top).combined(with: .opacity))
         }
     }
 
     @ViewBuilder
-    private var destinationView: some View {
+    private var page: some View {
         switch app.destination {
-        case .inbox:
-            if let inbox = TidalStore.inbox(in: context) { ProjectScreen(project: inbox) }
-        case .today:
-            TodayScreen(today: today)
-        case .upcoming:
-            UpcomingScreen(today: today)
-        case .completed:
-            CompletedScreen()
-        case .project(let id):
-            if let project = context.model(for: id) as? Project, !project.isDeleted {
-                ProjectScreen(project: project)
+        case .inbox: if let inbox = TidalStore.inbox(in: context) { ProjectPage(project: inbox) }
+        case .today: TodayPage(today: today)
+        case .upcoming: UpcomingPage(today: today)
+        case .completed: CompletedPage()
+        case .archived: ArchivedPage()
+        case .progress: ProgressPage()
+        case .settings: SettingsPage()
+        case .project:
+            if let project = currentProject {
+                ProjectPage(project: project)
             } else {
-                EmptyListView(title: "Project not found", message: "It may have been deleted.", symbol: "questionmark.folder")
+                Page { EmptyNote(title: "This project is gone.", message: "It may have been deleted.") }
             }
         }
     }
 
-    /// The project on screen (Inbox included), if any.
+    // MARK: State
+
     private var currentProject: Project? {
         switch app.destination {
         case .inbox: return TidalStore.inbox(in: context)
         case .project(let id):
-            guard let p = context.model(for: id) as? Project, !p.isDeleted else { return nil }
-            return p
+            guard let project = context.model(for: id) as? Project, !project.isDeleted else { return nil }
+            return project
         default: return nil
         }
     }
 
-    /// The app theme, or the open project's own theme.
-    private var effectiveTheme: Theme { themes.theme(for: currentProject) }
-
-    private var detailTask: TaskItem? {
-        guard let id = app.detailTaskID, let task = context.model(for: id) as? TaskItem, !task.isDeleted else { return nil }
+    private var openTask: TaskItem? {
+        guard let id = app.detailTaskID, let task = context.model(for: id) as? TaskItem,
+              !task.isDeleted, app.isVisible(task) else { return nil }
         return task
     }
 
-    private var detailPresented: Binding<Bool> {
-        Binding(get: { app.detailTaskID != nil }, set: { if !$0 { app.detailTaskID = nil } })
+    /// Growing in place needs a card on the page; anything else falls back to the pop-up.
+    private func presentation(of task: TaskItem) -> OpenStyle {
+        guard openStyle == .grow else { return openStyle }
+        let onBoard = currentProject?.viewMode == .board
+        return app.visibleTaskIDs.contains(task.persistentModelID) && !onBoard ? .grow : .popup
     }
 
-    /// Quick add files into whatever you're looking at.
-    private var composerDefaults: ComposerDefaults {
-        switch app.destination {
-        case .today: ComposerDefaults(dueDate: today)
-        case .project(let id): ComposerDefaults(project: context.model(for: id) as? Project)
-        default: ComposerDefaults()
+    private var quickAddDefaults: ComposerDefaults {
+        app.destination == .today ? ComposerDefaults(dueDate: today) : ComposerDefaults(project: currentProject)
+    }
+}
+
+// MARK: - Panels
+
+struct SidePanel: View {
+    let task: TaskItem
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        ScrollView {
+            TaskDetailView(task: task, showsTitle: true)
+                .padding(.horizontal, 26)
+                .padding(.top, 62)
+                .padding(.bottom, 60)
+        }
+        .id(task.persistentModelID)
+        .frame(width: 360)
+        .overlay(alignment: .leading) { Rectangle().fill(p.edge).frame(width: 1) }
+    }
+}
+
+struct PopupPanel: View {
+    let task: TaskItem
+    @Environment(AppState.self) private var app
+    @Environment(\.palette) private var p
+    @Environment(\.layout) private var layout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var arrived = false
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(p.dark ? 0.42 : 0.24)
+                .ignoresSafeArea()
+                .contentShape(.rect)
+                .onTapGesture { app.closeTask() }
+                .accessibilityLabel("Close task")
+                .accessibilityAddTraits(.isButton)
+            ViewThatFits(in: .vertical) {
+                content
+                ScrollView { content }
+            }
+            .frame(width: layout.detailWidth)
+            .frame(maxHeight: layout.detailHeight)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(p.card.color, in: .rect(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(p.edge))
+            .shadow(color: .black.opacity(0.26), radius: 40, y: 20)
+            .scaleEffect(arrived || reduceMotion ? 1 : 0.96)
+            .padding(24)
+        }
+        .onAppear { withAnimation(.tidal) { arrived = true } }
+        .accessibilityAddTraits(.isModal)
+    }
+
+    private var content: some View {
+        TaskDetailView(task: task, showsTitle: true)
+            .id(task.persistentModelID)
+            .padding(.horizontal, 30)
+            .padding(.vertical, 26)
+    }
+}
+
+struct ToastView: View {
+    @Environment(AppState.self) private var app
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        if let toast = app.toast {
+            HStack(spacing: 14) {
+                Text(toast.message)
+                if toast.undo != nil {
+                    Button("Undo") { app.undoToast() }
+                        .buttonStyle(.plain)
+                        .fontWeight(.semibold)
+                }
+            }
+            .font(p.body(14))
+            .foregroundStyle(p.page)
+            .padding(.horizontal, 17)
+            .padding(.vertical, 10)
+            .background(p.text, in: .rect(cornerRadius: 12))
+            .padding(.bottom, 26)
+            .transition(.offset(y: 12).combined(with: .opacity))
+            .id(toast.id)
         }
     }
 }
 
-/// Todoist-style single-key shortcuts, active whenever you're not typing in a field.
+/// Everything that opens over the window.
+private struct Sheets: ViewModifier {
+    let defaults: ComposerDefaults
+
+    @Environment(AppState.self) private var app
+    @Environment(\.modelContext) private var context
+    @Environment(\.palette) private var p
+
+    func body(content: Content) -> some View {
+        @Bindable var app = app
+        content
+            .sheet(isPresented: $app.showQuickAdd) {
+                QuickAddSheet(defaults: defaults) { app.showQuickAdd = false }.background(p.page)
+            }
+            .sheet(isPresented: $app.showSearch) {
+                SearchPalette { app.showSearch = false }.background(p.page)
+            }
+            .sheet(isPresented: $app.showProjectEditor) {
+                ProjectEditor(project: app.editingProject, parent: app.newProjectParent) { saved in
+                    app.showProjectEditor = false
+                    if let saved, app.editingProject == nil { app.go(.project(saved.persistentModelID)) }
+                }
+                .background(p.page)
+            }
+            .sheet(isPresented: $app.showTemplates) {
+                TemplateGallery { created in
+                    app.showTemplates = false
+                    if let created { app.go(.project(created.persistentModelID)) }
+                }
+            }
+            .confirmationDialog(
+                "Delete “\(app.projectToDelete?.name ?? "")” and all its tasks?",
+                isPresented: Binding(get: { app.projectToDelete != nil }, set: { if !$0 { app.projectToDelete = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Delete project", role: .destructive) { deleteProject() }
+            } message: {
+                Text("This can’t be undone. Archive it instead to keep everything.")
+            }
+    }
+
+    private func deleteProject() {
+        guard let project = app.projectToDelete else { return }
+        app.projectToDelete = nil
+        app.go(.today)
+        withAnimation(.tidal) { context.delete(project) }
+        try? context.save()
+    }
+}
+
+// MARK: - Keyboard
+
+/// Single-key shortcuts, active whenever you're not typing in a field.
 @MainActor
 final class KeyMonitor {
     private var monitor: Any?
@@ -181,58 +303,80 @@ final class KeyMonitor {
     func install(app: AppState, context: ModelContext) {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            MainActor.assumeIsolated {
-                self?.handle(event, app: app, context: context) ?? event
-            }
+            // Local monitors always run on the main thread.
+            nonisolated(unsafe) let event = event
+            let used = MainActor.assumeIsolated { self?.handle(event, app: app, context: context) ?? false }
+            return used ? nil : event
         }
     }
 
-    private func handle(_ event: NSEvent, app: AppState, context: ModelContext) -> NSEvent? {
-        // Leave typing, modified keys and open sheets alone.
-        if NSApp.keyWindow?.firstResponder is NSText { return event }
-        if !event.modifierFlags.intersection([.command, .control, .option]).isEmpty { return event }
-        if app.showQuickAdd || app.showSearch || app.showProjectEditor || app.showTemplates || app.detailTaskID != nil { return event }
+    /// Returns true when the key was used.
+    private func handle(_ event: NSEvent, app: AppState, context: ModelContext) -> Bool {
+        if app.showQuickAdd || app.showSearch || app.showProjectEditor || app.showTemplates || app.projectToDelete != nil { return false }
+        guard NSApp.keyWindow?.attachedSheet == nil, NSApp.keyWindow?.identifier?.rawValue.contains("main") == true else { return false }
+        if !event.modifierFlags.intersection([.command, .control, .option]).isEmpty { return false }
+
+        // Esc closes the open task, even from inside one of its fields.
+        if event.keyCode == 53, app.detailTaskID != nil {
+            NSApp.keyWindow?.makeFirstResponder(nil)
+            app.closeTask()
+            return true
+        }
+        if NSApp.keyWindow?.firstResponder is NSText { return false }
+
+        switch event.keyCode {
+        case 125: return walk(1, app)
+        case 126: return walk(-1, app)
+        case 53:
+            guard app.selectedTaskID != nil else { return false }
+            app.selectedTaskID = nil
+            return true
+        default: break
+        }
 
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
-
-        // "g" then t / u / i / c
         if Date.now.timeIntervalSince(lastG) < 1.2 {
             lastG = .distantPast
-            switch key {
-            case "t": app.destination = .today; return nil
-            case "u": app.destination = .upcoming; return nil
-            case "i": app.destination = .inbox; return nil
-            case "c": app.destination = .completed; return nil
-            default: break
+            let places: [String: Destination] = ["t": .today, "u": .upcoming, "i": .inbox, "c": .completed]
+            if let place = places[key] {
+                app.go(place)
+                return true
             }
-        }
-        if key == "g" { lastG = .now; return nil }
-        if key == "q" { app.showQuickAdd = true; return nil }
-        if key == "/" { app.showSearch = true; return nil }
-
-        guard let id = app.hoveredTaskID, let task = context.model(for: id) as? TaskItem, !task.isDeleted else {
-            return event
         }
         switch key {
-        case "1", "2", "3", "4":
-            withAnimation(.tidal) { task.priority = Int(key) ?? 4 }
-        case "t":
-            TaskOps.schedule(task, QuickDates.today)
-        case "m":
-            TaskOps.schedule(task, QuickDates.tomorrow)
-        case "e":
-            app.detailTaskID = id
-        case " ":
-            app.toggle(task, in: context)
-        default:
-            // ⌫ / ⌦
-            if event.keyCode == 51 || event.keyCode == 117 {
-                app.hoveredTaskID = nil
-                withAnimation(.tidal) { context.delete(task) }
-                return nil
-            }
-            return event
+        case "g": lastG = .now; return true
+        case "q", "n": app.startAdding(); return true
+        case "/": app.showSearch = true; return true
+        default: break
         }
-        return nil
+
+        guard let id = app.selectedTaskID ?? app.hoveredTaskID,
+              let task = context.model(for: id) as? TaskItem, !task.isDeleted, app.isVisible(task) else { return false }
+        return act(on: task, key: key, code: event.keyCode, app: app, context: context)
+    }
+
+    private func walk(_ step: Int, _ app: AppState) -> Bool {
+        let ids = app.visibleTaskIDs
+        guard !ids.isEmpty else { return false }
+        if let current = app.selectedTaskID, let i = ids.firstIndex(of: current) {
+            app.selectedTaskID = ids[min(max(i + step, 0), ids.count - 1)]
+        } else {
+            app.selectedTaskID = step > 0 ? ids.first : ids.last
+        }
+        return true
+    }
+
+    private func act(on task: TaskItem, key: String, code: UInt16, app: AppState, context: ModelContext) -> Bool {
+        switch key {
+        case "1", "2", "3", "4": withAnimation(.tidal) { task.priority = Int(key) ?? 4 }
+        case "t": TaskOps.schedule(task, QuickDates.today)
+        case "m": TaskOps.schedule(task, QuickDates.tomorrow)
+        case "e", "\r": app.open(task)
+        case " ": app.toggle(task, in: context)
+        default:
+            guard code == 51 || code == 117 else { return false }
+            app.delete(task, in: context)
+        }
+        return true
     }
 }

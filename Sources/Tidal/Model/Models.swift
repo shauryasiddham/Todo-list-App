@@ -96,6 +96,8 @@ final class TaskItem {
     var hasTime: Bool = false
     /// Canonical recurrence text, e.g. "every mon". Parsed with `RecurrenceRule`.
     var recurrenceText: String?
+    /// A `ReminderChoice` raw value. Nil (the default for every existing task) means Automatic.
+    var reminderRaw: String?
     /// Todoist-style: 1 = highest … 4 = none.
     var priority: Int = 4
     var isDone: Bool = false
@@ -130,6 +132,11 @@ final class TaskItem {
     var recurrence: RecurrenceRule? {
         get { recurrenceText.flatMap(RecurrenceRule.init) }
         set { recurrenceText = newValue?.text }
+    }
+
+    var reminder: ReminderChoice {
+        get { reminderRaw.flatMap(ReminderChoice.init(rawValue:)) ?? .automatic }
+        set { reminderRaw = newValue == .automatic ? nil : newValue.rawValue }
     }
 
     var sortedSubtasks: [TaskItem] { subtasks.sorted { $0.sortIndex < $1.sortIndex } }
@@ -171,6 +178,7 @@ enum TidalStore {
     /// ~/Library/Application Support/Tidal/Tidal2.store
     @MainActor
     static func makeContainer() -> ModelContainer {
+        if Snapshot.isRequested { return makeTemporaryContainer() }
         let dir = URL.applicationSupportDirectory.appending(path: "Tidal", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let config = ModelConfiguration(
@@ -185,6 +193,17 @@ enum TidalStore {
         } catch {
             fatalError("Could not open the Tidal database: \(error)")
         }
+    }
+
+    /// In memory only: used for screenshots, never touches the real database.
+    @MainActor
+    static func makeTemporaryContainer() -> ModelContainer {
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        guard let container = try? ModelContainer(for: schema, configurations: [config]) else {
+            fatalError("Could not create a temporary database.")
+        }
+        ensureInbox(in: container.mainContext)
+        return container
     }
 
     @MainActor

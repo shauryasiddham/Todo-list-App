@@ -2,11 +2,36 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// The Advanced window: every control from before 3.0, unchanged.
 struct SettingsView: View {
     @Environment(ThemeStore.self) private var themes
     @Environment(LayoutStore.self) private var layouts
 
     var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(themes.look.map { "You’re using \($0.title). Pick a theme below to switch to a custom one; sizes apply to custom themes." }
+                     ?? "You’re using a custom theme.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if themes.look == nil {
+                    Button("Back to Clay") { themes.look = .clay }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            tabs
+        }
+        .frame(width: 720, height: 640)
+        .environment(\.theme, themes.current)
+        .environment(\.layout, layouts.prefs)
+        .tint(themes.current.accentColor)
+        .onChange(of: themes.look) { themes.applyAppearance() }
+        .onChange(of: themes.selectedID) { themes.applyAppearance() }
+    }
+
+    private var tabs: some View {
         TabView {
             Tab("Themes", systemImage: "paintpalette") { ThemeSettings() }
             Tab("Sizes", systemImage: "arrow.up.left.and.arrow.down.right") { SizesSettings() }
@@ -16,10 +41,6 @@ struct SettingsView: View {
             Tab("Productivity", systemImage: "flame") { ProductivitySettings() }
             Tab("Updates", systemImage: "arrow.down.circle") { UpdateSettings() }
         }
-        .frame(width: 720, height: 600)
-        .environment(\.theme, themes.current)
-        .environment(\.layout, layouts.prefs)
-        .tint(themes.current.accentColor)
     }
 }
 
@@ -434,10 +455,10 @@ struct SidebarSettings: View {
 // MARK: - Effects
 
 struct EffectsSettings: View {
-    @AppStorage(Prefs.completionEffect) private var effect = CompletionEffect.confetti.rawValue
+    @AppStorage(Prefs.completionEffect) private var effect = CompletionEffect.none.rawValue
     @AppStorage(Prefs.completionSound) private var sound = CompletionSound.pop.rawValue
     @AppStorage(Prefs.haptics) private var haptics = true
-    @AppStorage(Prefs.celebrateGoal) private var celebrate = true
+    @AppStorage(Prefs.celebrateGoal) private var celebrate = false
     @AppStorage(Prefs.completionDelay) private var delay = 0.8
 
     var body: some View {

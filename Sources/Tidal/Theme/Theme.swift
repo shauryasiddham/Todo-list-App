@@ -430,8 +430,21 @@ enum Motion {
     nonisolated(unsafe) static var spring: Animation = .spring(duration: 0.35, bounce: 0.15)
     nonisolated(unsafe) static var pop: Animation = .spring(duration: 0.3, bounce: 0.35)
 
-    static func apply(_ theme: Theme) {
-        spring = theme.spring
-        pop = theme.popSpring
+    /// The looks' own timing: quick to start, long to settle, never overshooting.
+    static let settle = Animation.timingCurve(0.22, 0.8, 0.3, 1, duration: 0.42)
+    static let standard = Animation.timingCurve(0.22, 0.8, 0.3, 1, duration: 0.26)
+    static let quick = Animation.easeOut(duration: 0.14)
+
+    static func apply(_ theme: Theme, isLook: Bool, reduceMotion: Bool) {
+        if reduceMotion {
+            spring = .easeOut(duration: 0.1)
+            pop = .easeOut(duration: 0.1)
+        } else if isLook {
+            spring = settle
+            pop = standard
+        } else {
+            spring = theme.spring
+            pop = theme.popSpring
+        }
     }
 }

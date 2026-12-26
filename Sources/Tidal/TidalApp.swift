@@ -3,6 +3,13 @@ import SwiftData
 import SwiftUI
 
 @main
+enum Launcher {
+    static func main() {
+        if StoreCheck.isRequested { StoreCheck.run() }
+        TidalApp.main()
+    }
+}
+
 struct TidalApp: App {
     @State private var app = AppState()
     @State private var updater = Updater()
@@ -23,9 +30,14 @@ struct TidalApp: App {
                 .environment(updater)
                 .environment(themes)
                 .environment(layouts)
-                .frame(minWidth: 820, minHeight: 520)
+                .frame(minWidth: 760, minHeight: 520)
                 .onAppear {
                     NSApp.activate()
+                    if Snapshot.isRequested {
+                        Snapshot.start(app: app, themes: themes, container: container)
+                        return
+                    }
+                    ReminderScheduler.shared.start(container: container, app: app)
                     updater.prepareToQuit = { [container] in try? container.mainContext.save() }
                     updater.startAutomaticChecks()
                     if importer == nil {
@@ -37,7 +49,7 @@ struct TidalApp: App {
         }
         .modelContainer(container)
         .defaultSize(width: 1120, height: 720)
-        .windowToolbarStyle(.unifiedCompact)
+        .windowStyle(.hiddenTitleBar)
         .commands { TidalCommands(app: app, updater: updater, container: container) }
 
         Settings {
@@ -63,11 +75,14 @@ struct TidalCommands: Commands {
             }
         }
 
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { app.go(.settings) }
+                .keyboardShortcut(",")
+        }
+
         CommandGroup(replacing: .newItem) {
-            Button("Quick Add Task") { app.showQuickAdd = true }
+            Button("New Task") { app.startAdding() }
                 .keyboardShortcut("n")
-            Button("Add Task Here") { app.inlineComposerTick += 1 }
-                .keyboardShortcut("n", modifiers: [.command, .option])
             Button("New Project…") { app.openProjectEditor() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             Button("New Project from Template…") { app.showTemplates = true }
@@ -78,18 +93,22 @@ struct TidalCommands: Commands {
             Button("Search…") { app.showSearch = true }
                 .keyboardShortcut("k")
             Divider()
-            Button("Inbox") { app.destination = .inbox }.keyboardShortcut("1")
-            Button("Today") { app.destination = .today }.keyboardShortcut("2")
-            Button("Upcoming") { app.destination = .upcoming }.keyboardShortcut("3")
-            Button("Completed") { app.destination = .completed }.keyboardShortcut("4")
+            Button("Today") { app.go(.today) }.keyboardShortcut("1")
+            Button("Upcoming") { app.go(.upcoming) }.keyboardShortcut("2")
+            Button("Inbox") { app.go(.inbox) }.keyboardShortcut("3")
+            Button("Completed") { app.go(.completed) }.keyboardShortcut("4")
             Divider()
-            Button("Productivity") { app.showProductivity.toggle() }
+            Button("Progress") { app.go(.progress) }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
         }
 
         CommandGroup(after: .toolbar) {
             Button("Toggle List / Board") { toggleBoard() }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
+            Button(app.showSidebar ? "Hide Sidebar" : "Show Sidebar") {
+                withAnimation(.tidal) { app.showSidebar.toggle() }
+            }
+            .keyboardShortcut("s", modifiers: [.command, .control])
         }
 
         CommandMenu("Developer") {

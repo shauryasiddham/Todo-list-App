@@ -1,0 +1,261 @@
+import SwiftData
+import SwiftUI
+import TidalCore
+
+/// The round checkbox. The tick draws itself; the ring takes the priority colour when noticed.
+struct CheckCircle: View {
+    let checked: Bool
+    var tint: Color?
+    var size: Double = 20
+    let label: String
+    let action: () -> Void
+
+    @Environment(\.palette) private var p
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle().fill(checked ? p.tint : (hovering ? p.strongWash : Color.clear))
+                Circle().strokeBorder(checked ? p.tint : (tint ?? p.circle), lineWidth: 1.5)
+                Tick()
+                    .trim(from: 0, to: checked ? 1 : 0)
+                    .stroke(p.onTint, style: StrokeStyle(lineWidth: size * 0.1, lineCap: .round, lineJoin: .round))
+            }
+            .frame(width: size, height: size)
+            .contentShape(Circle().inset(by: -7))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(Motion.standard, value: checked)
+        .animation(Motion.quick, value: hovering)
+        .accessibilityLabel(label)
+        .accessibilityValue(checked ? "Done" : "Not done")
+    }
+}
+
+private struct Tick: Shape {
+    func path(in r: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: r.minX + r.width * 0.30, y: r.minY + r.height * 0.52))
+        path.addLine(to: CGPoint(x: r.minX + r.width * 0.44, y: r.minY + r.height * 0.66))
+        path.addLine(to: CGPoint(x: r.minX + r.width * 0.71, y: r.minY + r.height * 0.37))
+        return path
+    }
+}
+
+/// A card's surface: quiet at rest; brighter, sharper and slightly raised when noticed.
+struct CardSurface: ViewModifier {
+    let raised: Bool
+    let open: Bool
+    var radius: Double
+
+    @Environment(\.palette) private var p
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let lit = raised || open
+        content
+            .background {
+                shape
+                    .fill(lit ? p.surface : p.resting)
+                    .shadow(color: .black.opacity(lit ? p.lift : 0), radius: open ? 16 : 9, y: open ? 8 : 5)
+            }
+            .overlay { shape.strokeBorder(lit ? p.strongEdge : p.edge, lineWidth: 1) }
+            .offset(y: raised && !open && !reduceMotion ? -1 : 0)
+    }
+}
+
+/// Which facts a card needs to state, given where it is.
+enum CardPlace {
+    case today, upcoming, project, completed
+    var showsDay: Bool { self == .project }
+}
+
+/// One task as its own card. Click anywhere to open it.
+struct TaskCardView: View {
+    let task: TaskItem
+    var place: CardPlace
+
+    @Environment(AppState.self) private var app
+    @Environment(\.modelContext) private var context
+    @Environment(\.palette) private var p
+    @Environment(\.layout) private var layout
+    @AppStorage(Prefs.openStyle) private var openStyle: OpenStyle = .grow
+    @AppStorage(Prefs.showProject) private var showProject = true
+    @AppStorage(Prefs.showSubtaskCount) private var showSubtasks = true
+    @AppStorage(Prefs.showCommentCount) private var showComments = true
+    @State private var hovering = false
+    @State private var dropTarget = false
+
+    var body: some View {
+        let id = task.persistentModelID
+        let chosen = app.detailTaskID == id
+        let grown = chosen && openStyle == .grow
+        let selected = app.selectedTaskID == id
+        let noticed = hovering || selected || chosen
+        let checked = app.isChecked(task)
+
+        VStack(alignment: .leading, spacing: 0) {
+            line(checked: checked, noticed: noticed, grown: grown)
+            if grown {
+                TaskDetailView(task: task, showsTitle: false)
+                    .padding(.leading, layout.checkboxSize + 13)
+                    .padding(.top, 10)
+                    .transition(.opacity)
+            }
+        }
+        .padding(.vertical, layout.rowSpacing)
+        .padding(.leading, 18)
+        .padding(.trailing, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
+        .modifier(CardSurface(raised: noticed, open: grown, radius: layout.cardRadius))
+        .overlay { selectionRing(selected && !grown) }
+        .overlay(alignment: .top) { insertionLine }
+        .opacity(checked && place != .completed ? 0.6 : 1)
+        .contentShape(.rect(cornerRadius: layout.cardRadius))
+        .onTapGesture { app.open(task) }
+        .onHover { inside in
+            withAnimation(Motion.standard) { hovering = inside }
+            if inside { app.hoveredTaskID = id } else if app.hoveredTaskID == id { app.hoveredTaskID = nil }
+        }
+        .draggable(task.uuid.uuidString) { DragPreview(title: task.title) }
+        .dropDestination(for: String.self) { ids, _ in
+            return place == .completed ? false : TaskOps.move(ids, before: task, in: context)
+        } isTargeted: { dropTarget = $0 }
+        .contextMenu { TaskContextMenu(task: task) }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func line(checked: Bool, noticed: Bool, grown: Bool) -> some View {
+        HStack(alignment: .top, spacing: 13) {
+            CheckCircle(checked: checked, tint: noticed ? p.priority(task.priority) : nil,
+                        size: layout.checkboxSize, label: "Complete \(task.title)") {
+                app.toggle(task, in: context)
+            }
+            .overlay { CompletionBurst(tick: app.bursts[task.uuid], tint: p.tint) }
+            titleView(checked: checked, grown: grown)
+            if !grown {
+                Spacer(minLength: 8)
+                facts(noticed: noticed)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func titleView(checked: Bool, grown: Bool) -> some View {
+        let font = p.body(layout.titleSize)
+        if grown {
+            @Bindable var task = task
+            TextField("Task name", text: $task.title, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(font)
+                .foregroundStyle(p.text)
+                .padding(.top, 1)
+        } else {
+            Text(task.title.isEmpty ? "Untitled" : task.title)
+                .font(font)
+                .foregroundStyle(checked ? p.quiet : p.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
+                .padding(.top, 1)
+                .accessibilityLabel([task.title, details].joined(separator: ", "))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { app.open(task) }
+        }
+    }
+
+    /// At rest, only what's pressing. When noticed, everything, in the same place.
+    private func facts(noticed: Bool) -> some View {
+        let hint = task.dueDate.flatMap {
+            place == .completed ? nil : DueFormatter.shared.hint(for: $0, hasTime: task.hasTime, showsDay: place.showsDay)
+        }
+        return ZStack(alignment: .trailing) {
+            if let hint {
+                Text(hint.text)
+                    .foregroundStyle(hint.isLate ? p.tintText : p.quiet)
+                    .fixedSize()
+                    .opacity(noticed ? 0 : 1)
+            }
+            Text(details)
+                .foregroundStyle(p.quiet)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .opacity(noticed ? 1 : 0)
+                .offset(x: noticed ? 0 : 5)
+        }
+        .font(p.body(layout.metaSize))
+        .monospacedDigit()
+        .frame(maxWidth: layout.listWidth * 0.46, alignment: .trailing)
+        .padding(.top, 3)
+        .animation(Motion.standard, value: noticed)
+        .accessibilityHidden(true)
+    }
+
+    private var details: String {
+        var parts: [String] = []
+        if let due = task.dueDate {
+            let f = DueFormatter.shared
+            let isToday = Calendar.current.isDateInToday(due)
+            if !(place == .today && isToday) && place != .completed { parts.append(f.dayLabel(for: due)) }
+            if task.hasTime { parts.append(f.timeLabel(for: due)) }
+        }
+        if let rule = task.recurrence { parts.append("Repeats \(rule.spoken)") }
+        if showProject, place != .project, let project = task.project {
+            parts.append(project.isInbox ? "Inbox" : project.name)
+        }
+        let total = task.subtasks.count
+        if showSubtasks, total > 0 { parts.append("\(total - task.openSubtaskCount) of \(total) done") }
+        let comments = task.comments.count
+        if showComments, comments > 0 { parts.append(comments == 1 ? "1 comment" : "\(comments) comments") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func selectionRing(_ on: Bool) -> some View {
+        RoundedRectangle(cornerRadius: layout.cardRadius + 3, style: .continuous)
+            .strokeBorder(p.tint, lineWidth: 2)
+            .padding(-3)
+            .opacity(on ? 1 : 0)
+            .allowsHitTesting(false)
+    }
+
+    private var insertionLine: some View {
+        Capsule()
+            .fill(p.tint)
+            .frame(height: 2.5)
+            .offset(y: -5)
+            .opacity(dropTarget ? 1 : 0)
+            .allowsHitTesting(false)
+    }
+}
+
+struct DragPreview: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: 14))
+            .lineLimit(1)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 10))
+    }
+}
+
+/// The optional completion effects from Advanced settings.
+struct CompletionBurst: View {
+    let tick: Int?
+    let tint: Color
+
+    var body: some View {
+        if let tick {
+            switch Prefs.effect {
+            case .confetti: ConfettiBurst(colors: [tint, .yellow, .pink, .mint]).id(tick)
+            case .ripple: RippleBurst(color: tint).id(tick)
+            case .slide, .none: EmptyView()
+            }
+        }
+    }
+}

@@ -9,12 +9,31 @@ import UniformTypeIdentifiers
 @Observable
 final class ThemeStore {
     private(set) var customThemes: [Theme] = []
+    /// Choosing a custom theme here turns the look off.
     var selectedID: UUID {
-        didSet { UserDefaults.standard.set(selectedID.uuidString, forKey: Self.selectedKey) }
+        didSet {
+            UserDefaults.standard.set(selectedID.uuidString, forKey: Self.selectedKey)
+            look = nil
+        }
     }
+    /// The active design, or nil while a custom theme is in use. Everyone starts 3.0 with Clay.
+    var look: Look? {
+        didSet { UserDefaults.standard.set(look?.rawValue ?? "custom", forKey: Self.lookKey) }
+    }
+    /// Light, dark or automatic, for the looks. Custom themes bring their own.
+    var appearance: Theme.Appearance {
+        didSet {
+            UserDefaults.standard.set(appearance.rawValue, forKey: Self.appearanceKey)
+            applyAppearance()
+        }
+    }
+    /// Kept up to date by the window, so "automatic" follows the Mac.
+    var systemIsDark = false
 
     private static let customKey = "customThemes"
     private static let selectedKey = "selectedTheme"
+    private static let lookKey = "look"
+    private static let appearanceKey = "lookAppearance"
 
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.customKey),
@@ -23,12 +42,47 @@ final class ThemeStore {
         }
         let stored = UserDefaults.standard.string(forKey: Self.selectedKey).flatMap(UUID.init(uuidString:))
         selectedID = stored ?? Theme.glassLight.id
+        let storedLook = UserDefaults.standard.string(forKey: Self.lookKey)
+        look = storedLook == "custom" ? nil : (storedLook.flatMap(Look.init(rawValue:)) ?? .clay)
+        appearance = UserDefaults.standard.string(forKey: Self.appearanceKey).flatMap(Theme.Appearance.init(rawValue:)) ?? .system
+    }
+
+    var isDark: Bool {
+        switch appearance {
+        case .light: false
+        case .dark: true
+        case .system: systemIsDark
+        }
+    }
+
+    /// Sets the whole app's appearance, which also covers menus, popovers and the Advanced window.
+    func applyAppearance() {
+        let wanted = look == nil ? current.appearance : appearance
+        NSApp?.appearance = switch wanted {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+
+    /// Colours and lettering for what's on screen. Projects set to Auto change only the accent.
+    func palette(for project: Project?) -> Palette {
+        guard let look, hasOwnTheme(project) == false else { return Palette(theme: theme(for: project)) }
+        let base = look.palette(dark: isDark)
+        guard let project, project.themeKey == Self.autoKey, look != .ink else { return base }
+        return base.accented(CodableColor(project.color.color))
+    }
+
+    private func hasOwnTheme(_ project: Project?) -> Bool {
+        guard let project, let id = UUID(uuidString: project.themeKey) else { return false }
+        return allThemes.contains { $0.id == id }
     }
 
     var allThemes: [Theme] { Theme.presets + customThemes }
 
     var current: Theme {
-        allThemes.first { $0.id == selectedID } ?? .glassLight
+        if let look { return look.theme(dark: isDark, appearance: appearance) }
+        return allThemes.first { $0.id == selectedID } ?? .glassLight
     }
 
     /// Edits to a built-in theme are saved as a new custom copy, so presets stay pristine.
@@ -42,6 +96,7 @@ final class ThemeStore {
             selectedID = copy.id
         } else if let index = customThemes.firstIndex(where: { $0.id == theme.id }) {
             customThemes[index] = theme
+            look = nil
         }
         save()
     }
@@ -85,6 +140,11 @@ final class ThemeStore {
     /// background becomes a soft wash of it. Keeps font, glass, shape and appearance.
     func autoTheme(color: ProjectColor, seed: UUID) -> Theme {
         var theme = current
+        if look != nil {
+            theme.id = seed
+            theme.accent = CodableColor(color.color)
+            return theme
+        }
         theme.id = seed
         theme.name = "\(color.title) (auto)"
         theme.isBuiltIn = true

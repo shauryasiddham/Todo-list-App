@@ -8,11 +8,24 @@ on:
 jobs:
   build:
     runs-on: xcode-27
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain
         run: xcodebuild -version && swift --version
-      - name: Test TidalCore
-        run: swift test
       - name: Build Tidal.app
         run: ./scripts/bundle.sh
+      - name: Test TidalCore
+        run: swift test
+      - name: Tasks from 2.2.0 survive the upgrade
+        run: ./scripts/check-upgrade.sh
+      - name: Photograph every screen
+        run: build/Tidal.app/Contents/MacOS/Tidal --snapshots "$PWD/build/snapshots"
+        timeout-minutes: 5
+      - name: Keep the photographs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshots
+          path: build/snapshots
+          if-no-files-found: ignore

@@ -218,30 +218,25 @@ struct SearchPalette: View {
 
     private func open(_ hit: Hit) {
         switch hit {
-        case .destination(let d, _, _): app.destination = d
-        case .project(let p): app.destination = .project(p.persistentModelID)
-        case .task(let t): app.detailTaskID = t.persistentModelID
+        case .destination(let d, _, _): app.go(d)
+        case .project(let p): app.go(p.isInbox ? .inbox : .project(p.persistentModelID))
+        case .task(let t): app.reveal(t)
         }
         onClose()
     }
 }
 
-/// The floating quick-add window (⌘N / Q).
+/// Quick add for pages without an input of their own (⌘N on Completed, Settings and so on).
 struct QuickAddSheet: View {
     let defaults: ComposerDefaults
     let onClose: () -> Void
 
-    @Environment(\.theme) private var theme
+    @State private var tick = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Quick add").font(theme.headlineFont).foregroundStyle(.secondary)
-            TaskComposer(defaults: defaults, focusTick: 1, onClose: onClose)
-            Text("Tip: “Pay rent every 1st #Home p1”, “Standup every weekday 9am”, “Gym tomorrow 7am /Morning”")
-                .font(theme.smallFont)
-                .foregroundStyle(.tertiary)
-        }
-        .padding(18)
-        .frame(width: 640)
+        PageInput(placeholder: "What needs doing?", defaults: defaults, focusTick: tick, onEscape: onClose) { _ in onClose() }
+            .padding(20)
+            .frame(width: 600)
+            .onAppear { tick += 1 }
     }
 }

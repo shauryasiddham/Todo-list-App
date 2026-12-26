@@ -5,7 +5,7 @@ import SwiftUI
 import TidalCore
 
 enum Destination: Hashable {
-    case inbox, today, upcoming, completed
+    case inbox, today, upcoming, completed, archived, progress, settings
     case project(PersistentIdentifier)
 
     var title: String {
@@ -14,6 +14,9 @@ enum Destination: Hashable {
         case .today: "Today"
         case .upcoming: "Upcoming"
         case .completed: "Completed"
+        case .archived: "Archive"
+        case .progress: "Progress"
+        case .settings: "Settings"
         case .project: "Project"
         }
     }
@@ -24,6 +27,9 @@ enum Destination: Hashable {
         case .today: "calendar.circle.fill"
         case .upcoming: "calendar"
         case .completed: "checkmark.circle.fill"
+        case .archived: "archivebox.fill"
+        case .progress: "flame.fill"
+        case .settings: "gearshape.fill"
         case .project: "number"
         }
     }
@@ -34,7 +40,7 @@ enum Destination: Hashable {
         case .today: CodableColor(hex: 0x22C55E).color
         case .upcoming: CodableColor(hex: 0x8B5CF6).color
         case .completed: CodableColor(hex: 0xF59E0B).color
-        case .project: .secondary
+        case .project, .archived, .progress, .settings: .secondary
         }
     }
 }
@@ -53,13 +59,36 @@ final class AppState {
     var editingProject: Project?
     var newProjectParent: Project?
     var showGoalCelebration = false
-    var showProductivity = false
     var showTemplates = false
 
     /// The task under the pointer; keyboard shortcuts (1–4, t, m, e, space, ⌫) act on it.
     var hoveredTaskID: PersistentIdentifier?
 
-    /// Bumped to make the inline composer in the current list open (⌘N in a list).
+    /// The task picked with the arrow keys.
+    var selectedTaskID: PersistentIdentifier?
+    /// Tasks on screen, top to bottom: what the arrow keys walk through.
+    var visibleTaskIDs: [PersistentIdentifier] = []
+    /// Where the page's input adds tasks, when a section or day was picked.
+    var composerSection: PersistentIdentifier?
+    var composerDay: Date?
+    /// A new section waiting for its name.
+    var renamingSectionID: PersistentIdentifier?
+    var showSidebar = true
+    var projectToDelete: Project?
+
+    /// Deleted tasks stay recoverable for a few seconds: hidden now, removed when the message goes.
+    private(set) var hiddenTasks: Set<UUID> = []
+    private(set) var toast: Toast?
+    @ObservationIgnored private var toastTimer: Task<Void, Never>?
+
+    struct Toast: Equatable {
+        let id = UUID()
+        let message: String
+        let undo: (() -> Void)?
+        static func == (a: Toast, b: Toast) -> Bool { a.id == b.id }
+    }
+
+    /// Bumped to put the cursor in the page's input (⌘N).
     var inlineComposerTick = 0
 
     /// Checked tasks still visible during their undo window.
@@ -78,7 +107,107 @@ final class AppState {
         showProjectEditor = true
     }
 
+    // MARK: Getting around
+
+    func go(_ destination: Destination) {
+        withAnimation(.tidal) { detailTaskID = nil }
+        selectedTaskID = nil
+        hoveredTaskID = nil
+        composerSection = nil
+        composerDay = nil
+        self.destination = destination
+    }
+
+    func open(_ task: TaskItem) {
+        let id = task.persistentModelID
+        withAnimation(.tidal) { detailTaskID = detailTaskID == id ? nil : id }
+    }
+
+    func closeTask() {
+        withAnimation(.tidal) { detailTaskID = nil }
+    }
+
+    /// Shows a task from outside its list, e.g. from a notification.
+    func reveal(_ task: TaskItem) {
+        if let project = task.project {
+            go(project.isInbox ? .inbox : .project(project.persistentModelID))
+        }
+        withAnimation(.tidal) { detailTaskID = task.persistentModelID }
+    }
+
+    /// Puts the cursor in the page's input, or opens a small one where there isn't any.
+    func startAdding() {
+        switch destination {
+        case .completed, .archived, .progress, .settings: showQuickAdd = true
+        default:
+            composerSection = nil
+            inlineComposerTick += 1
+        }
+    }
+
+    func isVisible(_ task: TaskItem) -> Bool { !hiddenTasks.contains(task.uuid) }
+
+    // MARK: Messages
+
+    func say(_ message: String, undo: (() -> Void)? = nil) {
+        toastTimer?.cancel()
+        withAnimation(.tidalPop) { toast = Toast(message: message, undo: undo) }
+        toastTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            self?.dismissToast()
+        }
+    }
+
+    func dismissToast() {
+        withAnimation(.tidalPop) { toast = nil }
+    }
+
+    func undoToast() {
+        let undo = toast?.undo
+        dismissToast()
+        undo?()
+    }
+
+    // MARK: Deleting
+
+    func delete(_ task: TaskItem, in context: ModelContext) {
+        let id = task.uuid
+        if detailTaskID == task.persistentModelID { detailTaskID = nil }
+        if hoveredTaskID == task.persistentModelID { hoveredTaskID = nil }
+        if selectedTaskID == task.persistentModelID { selectedTaskID = nil }
+        withAnimation(.tidal) { _ = hiddenTasks.insert(id) }
+        say("Deleted.") { [weak self] in
+            withAnimation(.tidal) { _ = self?.hiddenTasks.remove(id) }
+            ReminderScheduler.shared.refreshSoon()
+        }
+        ReminderScheduler.shared.refreshSoon()
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            self?.removeHidden([id], in: context)
+        }
+    }
+
+    /// Really deletes; called when the undo window closes and before quitting.
+    func removeHidden(_ ids: Set<UUID>? = nil, in context: ModelContext) {
+        let doomed = (ids ?? hiddenTasks).intersection(hiddenTasks)
+        guard !doomed.isEmpty else { return }
+        for task in TaskOps.tasks(for: doomed.map(\.uuidString), in: context) { context.delete(task) }
+        try? context.save()
+        hiddenTasks.subtract(doomed)
+    }
+
     // MARK: Completing
+
+    /// Completes without the undo pause: used by the Done button on a notification.
+    func completeNow(_ task: TaskItem, in context: ModelContext) {
+        if task.recurrence != nil {
+            toggle(task, in: context)
+        } else {
+            timers[task.uuid]?.cancel()
+            finish(task, in: context)
+        }
+    }
 
     /// Todoist behaviour: a repeating task jumps to its next date; a normal task lingers
     /// briefly (click again to undo), then moves to Completed.
@@ -98,6 +227,7 @@ final class AppState {
             timers[id]?.cancel()
             timers[id] = nil
             withAnimation(.tidalPop) { _ = pendingCompletion.remove(id) }
+            dismissToast()
             return
         }
 
@@ -110,9 +240,21 @@ final class AppState {
             // Catch up if the task was long overdue.
             let today = Calendar.current.startOfDay(for: .now)
             while next < today { next = rule.nextOccurrence(after: next, calendar: .current) }
+            let previous = task.dueDate
             withAnimation(.tidal) { task.dueDate = next }
+            if detailTaskID == task.persistentModelID { closeTask() }
             log(task, in: context)
+            say("Done. Next: \(DueFormatter.shared.dayLabel(for: next)).") { [weak self] in
+                withAnimation(.tidal) { task.dueDate = previous }
+                self?.removeLatestLog(for: id, in: context)
+            }
             return
+        }
+
+        if detailTaskID == task.persistentModelID { closeTask() }
+        say("Done.") { [weak self] in
+            guard let self else { return }
+            if task.isDone || self.pendingCompletion.contains(id) { self.toggle(task, in: context) }
         }
 
         withAnimation(.tidalPop) { _ = pendingCompletion.insert(id) }
@@ -125,6 +267,7 @@ final class AppState {
     }
 
     private func finish(_ task: TaskItem, in context: ModelContext) {
+        if selectedTaskID == task.persistentModelID { selectNeighbour(of: task.persistentModelID) }
         withAnimation(.tidal) {
             task.isDone = true
             task.completedAt = .now
@@ -136,6 +279,13 @@ final class AppState {
         }
         timers[task.uuid] = nil
         log(task, in: context)
+    }
+
+    /// Keeps the keyboard's place when the selected task leaves the list.
+    private func selectNeighbour(of id: PersistentIdentifier) {
+        guard let i = visibleTaskIDs.firstIndex(of: id) else { selectedTaskID = nil; return }
+        let rest = visibleTaskIDs.filter { $0 != id }
+        selectedTaskID = rest.isEmpty ? nil : rest[min(i, rest.count - 1)]
     }
 
     /// Completes anything still lingering, e.g. when switching lists.
@@ -168,13 +318,13 @@ final class AppState {
     }
 
     private func checkDailyGoal(in context: ModelContext) {
-        guard UserDefaults.standard.object(forKey: Prefs.karmaEnabled) as? Bool ?? true,
-              Prefs.celebrateGoalEnabled else { return }
+        guard UserDefaults.standard.object(forKey: Prefs.karmaEnabled) as? Bool ?? true else { return }
         let start = Calendar.current.startOfDay(for: .now)
         let descriptor = FetchDescriptor<CompletionLog>(predicate: #Predicate { $0.date >= start })
         let count = (try? context.fetchCount(descriptor)) ?? 0
         if count == Prefs.dailyGoalValue {
-            showGoalCelebration = true
+            if let undo = toast?.undo { say("Done. That’s today’s goal.", undo: undo) }
+            if Prefs.celebrateGoalEnabled { showGoalCelebration = true }
         }
     }
 }

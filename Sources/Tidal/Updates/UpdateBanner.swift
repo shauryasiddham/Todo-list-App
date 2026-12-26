@@ -1,9 +1,10 @@
 import SwiftUI
 import TidalCore
 
-/// A floating Liquid Glass card that announces and installs updates.
+/// A floating card that announces and installs updates.
 struct UpdateBanner: View {
     @Environment(Updater.self) private var updater
+    @Environment(\.palette) private var p
     @State private var showNotes = false
 
     var body: some View {
@@ -48,7 +49,10 @@ struct UpdateBanner: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: 520)
-        .glassEffect(.regular, in: .rect(cornerRadius: 20, style: .continuous))
+        .foregroundStyle(p.text)
+        .background(p.card.color, in: .rect(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(p.edge))
+        .shadow(color: .black.opacity(p.lift * 1.4), radius: 22, y: 9)
         .animation(.tidal, value: showNotes)
     }
 
