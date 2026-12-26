@@ -24,6 +24,13 @@ jobs:
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: build/Tidal.app/Contents/MacOS/Tidal --snapshots "$PWD/build/snapshots"
         timeout-minutes: 5
+      - name: Print small copies of the photographs
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        run: |
+          for f in build/snapshots/*.png; do
+            sips -Z 1120 -s format jpeg -s formatOptions 55 "$f" --out build/small.jpg >/dev/null
+            echo "PHOTO $(basename "$f" .png) $(base64 -i build/small.jpg | tr -d '\n')"
+          done
       - name: Keep the photographs
         if: always()
         uses: actions/upload-artifact@v4

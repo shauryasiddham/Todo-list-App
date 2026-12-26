@@ -289,7 +289,9 @@ public struct QuickAddParser: Sendable {
         if let dayNum = Self.dayOfMonth(key), let next {
             var monthIndex = j + 1
             if next == "of" { monthIndex = j + 2 }
-            if monthIndex < words.count, let month = Self.months[words[monthIndex].key] {
+            // In "worksheet 3 dec 5" the 3 belongs to the title: a day after the month wins.
+            let dayFollows = next != "of" && monthIndex + 1 < words.count && Self.dayOfMonth(words[monthIndex + 1].key) != nil
+            if !dayFollows, monthIndex < words.count, let month = Self.months[words[monthIndex].key] {
                 let yearWord = monthIndex + 1 < words.count ? Self.year(words[monthIndex + 1].key) : nil
                 if let date = makeDate(month: month, day: dayNum, year: yearWord) {
                     let length = monthIndex - j + 1 + (yearWord == nil ? 0 : 1)

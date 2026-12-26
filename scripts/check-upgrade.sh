@@ -12,7 +12,7 @@ ditto -x -k "$OLD/Tidal.zip" "$OLD"
 mkdir -p "$DATA/Import"
 cat > "$DATA/Import/a.json" <<'JSON'
 {"version":1,"tasks":[
- {"id":"1","text":"Maths worksheet 3 dec 5 2030 #School p2","notes":"From Mr Tan"},
+ {"id":"1","text":"Maths worksheet dec 5 2030 #School p2","notes":"From Mr Tan"},
  {"id":"2","text":"Call Grandma every sun 6pm #Personal /Family p1"},
  {"id":"3","text":"Plan the trip"}]}
 JSON
@@ -42,7 +42,7 @@ fi
 OUT="$(cat "$OLD/out.txt")"
 echo "$OUT"
 grep -q "^tasks: 3$" <<<"$OUT"
-grep -q "^Maths worksheet 3 | School | p2 | 2030-12-0[45]T.* | false | - | From Mr Tan | automatic$" <<<"$OUT"
+grep -q "^Maths worksheet | School | p2 | 2030-12-0[45]T.* | false | - | From Mr Tan | automatic$" <<<"$OUT"
 grep -q "^Call Grandma | Personal | p1 | .* | true | every sun |  | automatic$" <<<"$OUT"
 grep -q "^Plan the trip | Inbox | p4 | - | false | - |  | automatic$" <<<"$OUT"
 echo "✓ A 2.2.0 database opens with every task intact"

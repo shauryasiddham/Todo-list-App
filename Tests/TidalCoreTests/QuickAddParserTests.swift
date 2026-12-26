@@ -122,6 +122,14 @@ final class QuickAddParserTests: XCTestCase {
         XCTAssertEqual(parser.parse("x 14 feb").dueDate, date(2027, 2, 14))
     }
 
+    func testNumberBeforeAMonthDayStaysInTitle() {
+        let p = parser.parse("Maths worksheet 3 dec 5")
+        XCTAssertEqual(p.title, "Maths worksheet 3")
+        XCTAssertEqual(p.dueDate, date(2026, 12, 5))
+        XCTAssertEqual(parser.parse("x 3 dec 5pm").dueDate, date(2026, 12, 3, 17, 0))
+        XCTAssertEqual(parser.parse("x 3 dec 2028").dueDate, date(2028, 12, 3))
+    }
+
     func testPastMonthDayRollsToNextYear() {
         XCTAssertEqual(parser.parse("x nov 3").dueDate, date(2027, 11, 3))
     }
