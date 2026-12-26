@@ -170,7 +170,7 @@ final class ThemeStore {
     }
 
     /// Linear blend: `amount` of `other`, the rest of `color`.
-    static func mix(_ color: CodableColor, with other: CodableColor, _ amount: Double) -> CodableColor {
+    nonisolated static func mix(_ color: CodableColor, with other: CodableColor, _ amount: Double) -> CodableColor {
         let k = min(max(amount, 0), 1)
         return CodableColor(r: color.r * (1 - k) + other.r * k,
                             g: color.g * (1 - k) + other.g * k,
