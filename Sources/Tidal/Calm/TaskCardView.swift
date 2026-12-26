@@ -137,6 +137,7 @@ struct TaskCardView: View {
             }
             .overlay { CompletionBurst(tick: app.bursts[task.uuid], tint: p.tint) }
             titleView(checked: checked, grown: grown)
+                .layoutPriority(1) // must be outermost, or the stack ignores it
             if !grown {
                 Spacer(minLength: 8)
                 facts(noticed: noticed)
@@ -159,7 +160,6 @@ struct TaskCardView: View {
                 .font(font)
                 .foregroundStyle(checked ? p.quiet : p.text)
                 .fixedSize(horizontal: false, vertical: true)
-                .layoutPriority(1)
                 .padding(.top, 1)
                 .accessibilityLabel([task.title, details].joined(separator: ", "))
                 .accessibilityAddTraits(.isButton)
