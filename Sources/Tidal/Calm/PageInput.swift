@@ -112,12 +112,12 @@ struct PageInput: View {
         Button(action: add) {
             Image(systemName: "arrow.up")
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(p.onTint)
+                .foregroundStyle(enabled ? p.onTint : p.quiet)
                 .frame(width: 31, height: 31)
-                .background(p.tint, in: .rect(cornerRadius: 10))
+                .background(enabled ? p.tint : p.strongWash, in: .rect(cornerRadius: 10))
         }
         .buttonStyle(.plain)
-        .opacity(enabled ? 1 : 0.32)
+        .animation(Motion.quick, value: enabled)
         .disabled(!enabled)
         .accessibilityLabel("Add task")
     }

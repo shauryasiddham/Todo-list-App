@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 import SwiftData
 import SwiftUI
 import TidalCore
@@ -94,6 +95,9 @@ enum Snapshot {
         app.go(.settings)
         window.setContentSize(NSSize(width: 1120, height: 1180))
         await shoot(window, "settings")
+        scroll(window, to: 1)
+        await shoot(window, "settings-end")
+        scroll(window, to: 0)
         themes.appearance = .dark
         await shoot(window, "settings-dark")
         themes.appearance = .light
@@ -109,6 +113,8 @@ enum Snapshot {
         }
         themes.look = nil
         await shoot(window, "custom-theme")
+        themes.look = .clay
+        await checkKeys(app: app, window: window)
         SampleData.stress(count: 1000, in: context)
         let clock = ContinuousClock()
         let begun = clock.now
@@ -117,7 +123,75 @@ enum Snapshot {
         await pause(0.05)
         print("stress: first layout of 1,000 tasks took \(clock.now - begun)")
         await shoot(window, "stress")
+        measureScrolling(window)
+        await shoot(window, "stress-end")
         print("done")
+    }
+
+    private static func scroller(_ view: NSView?) -> NSScrollView? {
+        guard let view else { return nil }
+        if let found = view as? NSScrollView, (found.documentView?.frame.height ?? 0) > found.contentSize.height + 1,
+           found.frame.width > 400 { return found }
+        for child in view.subviews { if let found = scroller(child) { return found } }
+        return nil
+    }
+
+    private static func scroll(_ window: NSWindow, to fraction: Double) {
+        guard let s = scroller(window.contentView), let document = s.documentView else { return print("scroll: nothing to scroll") }
+        let y = (document.frame.height - s.contentSize.height) * fraction
+        s.contentView.scroll(to: NSPoint(x: 0, y: document.isFlipped ? y : document.frame.height - s.contentSize.height - y))
+        s.reflectScrolledClipView(s.contentView)
+    }
+
+    /// Scrolls steadily through 1,000 tasks and reports how long each frame's work takes.
+    private static func measureScrolling(_ window: NSWindow) {
+        guard let s = scroller(window.contentView) else { return print("stress: nothing to scroll") }
+        var times: [Double] = []
+        for _ in 0..<240 {
+            let begun = CACurrentMediaTime()
+            s.contentView.scroll(to: NSPoint(x: 0, y: s.contentView.bounds.origin.y + 60))
+            s.reflectScrolledClipView(s.contentView)
+            RunLoop.main.run(mode: .default, before: .now)
+            window.contentView?.layoutSubtreeIfNeeded()
+            CATransaction.flush()
+            times.append((CACurrentMediaTime() - begun) * 1000)
+        }
+        times.sort()
+        print(String(format: "stress: scroll step median %.1f ms, 95th %.1f ms, worst %.1f ms", times[120], times[228], times[239]))
+    }
+
+    private static func checkKeys(app: AppState, window: NSWindow) async {
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        app.go(.today)
+        window.makeFirstResponder(nil)
+        await pause(0.8)
+        guard NSApp.keyWindow === window else { return print("stress: keys not checked, the window isn't active") }
+        func press(_ code: UInt16, _ text: String) async {
+            if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: window.windowNumber, context: nil, characters: text,
+                                        charactersIgnoringModifiers: text, isARepeat: false, keyCode: code) {
+                NSApp.postEvent(e, atStart: false)
+            }
+            await pause(0.5)
+        }
+        var results: [String] = []
+        func expect(_ name: String, _ ok: Bool) { results.append("\(name) \(ok ? "ok" : "FAILED")") }
+        await press(125, "\u{F701}")
+        expect("down", app.selectedTaskID == app.visibleTaskIDs.first && app.selectedTaskID != nil)
+        await press(125, "\u{F701}")
+        expect("down again", app.visibleTaskIDs.count > 1 && app.selectedTaskID == app.visibleTaskIDs[1])
+        await press(36, "\r")
+        expect("return opens", app.detailTaskID == app.selectedTaskID)
+        await press(53, "\u{1B}")
+        expect("esc closes", app.detailTaskID == nil)
+        await press(49, " ")
+        expect("space completes", !app.pendingCompletion.isEmpty || app.toast != nil)
+        app.undoToast()
+        await press(5, "g")
+        await press(32, "u")
+        expect("g u", app.destination == .upcoming)
+        print("stress: keys: " + results.joined(separator: ", "))
     }
 
     private static func pause(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }

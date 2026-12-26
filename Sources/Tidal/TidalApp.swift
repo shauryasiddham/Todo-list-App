@@ -12,16 +12,21 @@ enum Launcher {
 }
 
 struct TidalApp: App {
-    @State private var app = AppState()
+    @State private var app: AppState
     @State private var updater = Updater()
     @State private var themes = ThemeStore()
     @State private var layouts = LayoutStore()
     @State private var importer: TaskImporter?
-    private let container = TidalStore.makeContainer()
+    private let container: ModelContainer
 
     init() {
         // Lets `swift run` (outside an .app bundle) behave like a normal Dock app.
         NSApplication.shared.setActivationPolicy(.regular)
+        let state = AppState(), store = TidalStore.makeContainer()
+        _app = State(initialValue: state)
+        container = store
+        // Before launch finishes, so clicking a reminder while Tidal is closed still opens its task.
+        ReminderScheduler.shared.start(container: store, app: state)
     }
 
     var body: some Scene {
@@ -38,8 +43,11 @@ struct TidalApp: App {
                         Snapshot.start(app: app, themes: themes, container: container)
                         return
                     }
-                    ReminderScheduler.shared.start(container: container, app: app)
-                    updater.prepareToQuit = { [container] in try? container.mainContext.save() }
+                    updater.prepareToQuit = { [container, app] in
+                        app.flushPending(in: container.mainContext)
+                        app.removeHidden(in: container.mainContext)
+                        try? container.mainContext.save()
+                    }
                     updater.startAutomaticChecks()
                     if importer == nil {
                         let started = TaskImporter(container: container)

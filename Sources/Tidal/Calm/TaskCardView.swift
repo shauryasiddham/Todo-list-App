@@ -185,10 +185,11 @@ struct TaskCardView: View {
                 .truncationMode(.tail)
                 .opacity(noticed ? 1 : 0)
                 .offset(x: noticed ? 0 : 5)
+                // Gives way to a long title before the title has to wrap.
+                .frame(minWidth: 0, maxWidth: layout.listWidth * 0.46, alignment: .trailing)
         }
         .font(p.body(layout.metaSize))
         .monospacedDigit()
-        .frame(maxWidth: layout.listWidth * 0.46, alignment: .trailing)
         .padding(.top, 3)
         .animation(Motion.standard, value: noticed)
         .accessibilityHidden(true)

@@ -164,6 +164,10 @@ final class ReminderScheduler: NSObject {
             center.add(UNNotificationRequest(identifier: Self.snoozePrefix + id, content: content, trigger: trigger))
         case UNNotificationDefaultActionIdentifier:
             NSApp.activate()
+            // With the window closed, ask macOS to reopen it, as clicking the Dock icon does.
+            if !NSApp.windows.contains(where: { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) }) {
+                NSWorkspace.shared.open(Bundle.main.bundleURL)
+            }
             if ids.count == 1, let task {
                 app?.reveal(task)
             } else {

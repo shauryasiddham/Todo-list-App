@@ -4,27 +4,42 @@
 
 <h1 align="center">Tidal</h1>
 
-<p align="center">A Todoist-style task manager for macOS 26 — Liquid Glass, deeply themeable, and a memory footprint in tens of megabytes, not hundreds.</p>
+<p align="center">A calm to-do app for macOS 26. One page, one input, and reminders before every deadline.</p>
 
 ---
 
 ## What it is
 
-Tidal is a **Todoist-style task manager**, rebuilt natively for macOS 26 with Liquid Glass. It's fully themeable and stays light at around 40–60 MB of RAM.
+Tidal is a native to-do app that stays out of the way. Each task is its own card. At rest a card shows its title and
+anything pressing; point at it and the rest appears.
 
-### Organise like Todoist
-- **Inbox, Today, Upcoming, Completed.**
-  - Today puts overdue tasks on top, with a one-click **Reschedule**.
-  - Upcoming has a **week strip** and a continuous day-by-day list. Drop a task on a day to move it there.
-- **Projects with sub-projects**, colours, favourites and archiving. Drag to reorder, and hold ⌥ while dropping to nest one project inside another.
-- **Sections** that you can collapse, rename, or drop tasks onto.
-- **List or Board view** for any project. In Board view, sections become columns of glass cards that you drag between.
-- **Sub-tasks** (shown with progress), **descriptions**, and **comments** (Markdown).
-- **Priorities P1–P4**, shown as a tinted checkbox ring.
-- **Recurring tasks**: completing one moves it to its next date, as in Todoist.
+### Four looks
+**Clay** (warm paper and ink, the default), **Ink** (black and white), **Tide** (mist and deep green) and **Dusk**
+(plum and rose), each in light, dark or auto. Pick one in Settings (⌘,).
+
+### Opening a task
+Choose how: it **grows in place**, **slides in beside** the list, or opens as a **pop-up**.
+
+### Reminders
+The due date is the deadline. Tidal reminds you before it, even when the app is closed:
+
+| Task | Reminders |
+| --- | --- |
+| With a date | 6 PM the evening before, 9 AM on the day |
+| With a time | 1 hour before, and at the time |
+| Priority 1 | also 3 days before |
+| Missed | once, the next morning |
+
+Change the hours in Settings, or pick **Remind me** on any task. Notifications have **Done** and **Snooze 1 Hour**.
+
+### Everything else
+- **Today, Upcoming, Inbox, Completed**, and projects with sub-projects, sections, list and board views.
+- Sub-tasks, notes, comments, priorities and repeating tasks.
+- Karma, streaks and a daily goal.
+- Drag tasks onto days, projects or sections. Drag projects to reorder; hold ⌥ while dropping to nest one.
 
 ### Quick add that understands you
-Type naturally. Recognised parts are coloured *as you type*.
+Type naturally. Recognised parts are underlined as you type.
 
 | Type | Meaning |
 | --- | --- |
@@ -46,51 +61,27 @@ There are 12 ready-made projects:
 
 Each comes with sections, recurring tasks and sub-task checklists. Pick one, rename it, choose a colour, and go.
 
-### Per-project themes
-Each project can use the **app theme**, **Auto** (built from the project's colour), or **any saved theme**. Opening a project cross-fades the whole window to its theme, so School can be blue and Personal orange. To change it, right-click the project and choose **Theme**, or use the project editor.
-
-### Karma & productivity
-- Daily and weekly goals, a goal ring, streaks, and Karma levels from Beginner to Enlightened.
-- Charts of the last 7 days and last 4 weeks.
-- Days off that don't break your streak.
-- Optional confetti when you hit your goal.
-
-### Make it yours (Settings)
-- **Themes:**
-  - Presets: Glass Light, Glass Dark, Midnight, Aurora, Paper, Mono and Sakura.
-  - Or build your own: solid, gradient or **photo** background (with blur and dim), accent colour, glass level (off, frosted or Liquid Glass), font (SF, Rounded, New York serif or Mono), text size, corner radius, and density.
-  - Export and import themes as `.tidaltheme` files.
-- **Style:** choose **Fluid** (translucent glass) or **Crisp** (solid panels, hairline borders, soft shadows and snappy motion). There are four Crisp presets: Crisp Light, Crisp Dark, Graphite and Slate.
-- **Surfaces & borders:** sidebar, card and panel colours, surface opacity, border width, colour and strength, and shadow depth.
-- **Motion:** speed (relaxed to snappy), bounce (solid to springy), and Reduce motion. There's a live preview.
-- **Typography:** heading font and weight, body font, text size, letter spacing and line spacing.
-- **Sizes:** sliders with a live preview for:
-  - **Sidebar:** width, row spacing, icon size, text size.
-  - **Task list:** content width, row spacing, checkbox size, title size, details size, sub-task indent.
-  - **Board:** column width, card padding, card spacing.
-  - **Other:** page title size, task window size, corner radius for cards, panels and chips.
-- **Sidebar:** reorder or hide any block.
-- **Rows:** choose whether rows show the description, project, sub-task progress and comment count.
-- **Effects:**
-  - Completion animation: confetti, ripple, fade-and-slide, or none.
-  - Sound: Pop, Ding, Glass, Soft, or none.
-  - Trackpad haptic.
-  - How long a checked task lingers so you can undo.
+### Advanced settings
+**Settings → Advanced…** keeps every finer control: custom themes, sizes, sidebar order, row details, motion, sounds
+and completion effects. Choosing a custom theme replaces the look until you go back to one.
 
 ### Keyboard
 | Keys | Action |
 | --- | --- |
-| ⌘N or `q` | Quick add |
-| ⌥⌘N | Add a task in the current list |
+| ⌘N or `q` | New task |
 | ⌘K or `/` | Search |
-| ⌘1–4, or `g` then `i` / `t` / `u` / `c` | Inbox, Today, Upcoming, Completed |
-| `1`–`4` | Set priority (on the hovered task) |
-| `t` / `m` | Due today / tomorrow (on the hovered task) |
-| `e` | Open the hovered task |
-| Space | Complete the hovered task |
-| ⌫ | Delete the hovered task |
+| ⌘1–4, or `g` then `t` / `u` / `i` / `c` | Today, Upcoming, Inbox, Completed |
+| ↑ ↓ | Walk through tasks |
+| Return or `e` | Open the task |
+| Space | Complete it |
+| `1`–`4` | Set its priority |
+| `t` / `m` | Due today / tomorrow |
+| ⌫ | Delete it (with Undo) |
+| Esc | Close the open task |
+| ⌘, | Settings |
+| ⌃⌘S | Show or hide the sidebar |
 | ⇧⌘B | List ↔ Board |
-| ⇧⌘P | Productivity |
+| ⇧⌘P | Progress |
 | ⇧⌘T | New project from a template |
 | ⌘Z | Undo |
 
@@ -125,7 +116,7 @@ Any tool can add tasks by dropping a `.json` file there:
 
 ## Automatic updates
 
-Tidal checks GitHub Releases at launch and once a day; that's one small request per check. When a newer version exists, a glass banner appears with **What's New**, **Later** (or **Skip This Version**) and **Update & Relaunch**. Updating:
+Tidal checks GitHub Releases at launch and once a day; that's one small request per check. When a newer version exists, a banner appears with **What's New**, **Later** (or **Skip This Version**) and **Update & Relaunch**. Updating:
 
 1. Downloads `Tidal.zip`.
 2. Verifies it against the published SHA-256 checksum and the code signature.
@@ -152,7 +143,7 @@ That tags the commit and pushes the tag. Then `.github/workflows/release.yml` bu
 1. Build with `./scripts/bundle.sh --install`.
 2. Use **Developer → Add 1,000 Stress-Test Tasks** to stress it. **Remove Sample Data** cleans up afterwards.
 3. Open **Activity Monitor** and look at Tidal's *Memory* column.
-4. For frame pacing, open the app in **Instruments → Animation Hitches** and scroll through *Anytime*.
+4. For frame pacing, open the app in **Instruments → Animation Hitches** and scroll through *Upcoming*.
 
 ## Project layout
 
@@ -161,14 +152,10 @@ Sources/TidalCore/     quick-add parser, recurrence, Karma, version/update logic
 Sources/Tidal/
   Model/               Project, TaskSection, TaskItem, TaskComment, CompletionLog (SwiftData)
   Theme/               Theme model + presets, ThemeStore, prefs, effects & sounds
-  Views/Sidebar/       sidebar, project tree, editors, search
-  Views/List/          task rows, sections, composer rows, project screen
-  Views/Board/         board columns and cards
-  Views/Upcoming/      Today, Upcoming (week strip), Completed
-  Views/Detail/        task detail sheet
-  Views/Shared/        priority check, date chips, highlighting field, composer
-  Views/Productivity/  Karma chip and charts
-  Views/Settings/      theme editor and other settings
+  Calm/                pages, task cards, open-task view, input, sidebar, settings page
+  Reminders/           notification scheduling
+  Views/               search, project editor, templates, small shared controls
+  Views/Settings/      the Advanced settings window
   Updates/             GitHub Releases auto-updater
   Import/              import-folder watcher (tasks from other tools)
 ```
@@ -177,7 +164,7 @@ Sources/Tidal/
 
 - The UI is native SwiftUI on AppKit, with no embedded browser.
 - Only the visible list's tasks are fetched. Every list is a SwiftData query with a predicate, and the Logbook is capped.
-- Rows are lazily created by `List`, and observation means only the row that changed re-renders.
+- Cards are created lazily, and observation means only the row that changed re-renders.
 - There are no timers: "Today" only updates when macOS posts the day-changed notification.
 - Date formatters are cached, and the quick-add parser is a tiny hand-written tokenizer with no regex engine.
 - The only image is the app icon. Everything else is SF Symbols.

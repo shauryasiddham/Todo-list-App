@@ -24,6 +24,15 @@ struct Page<Content: View>: View {
                 guard let id else { return }
                 withAnimation(.tidal) { proxy.scrollTo(id) }
             }
+            .onChange(of: app.detailTaskID) { _, id in
+                guard let id, app.visibleTaskIDs.contains(id) else { return }
+                Task {
+                    // Once the card has grown, bring all of it into view.
+                    try? await Task.sleep(for: .seconds(0.3))
+                    guard app.detailTaskID == id else { return }
+                    withAnimation(.tidal) { proxy.scrollTo(id) }
+                }
+            }
         }
     }
 }

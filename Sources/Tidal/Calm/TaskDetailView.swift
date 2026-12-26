@@ -41,8 +41,8 @@ struct TaskDetailView: View {
             }
             TextField("Task name", text: $task.title, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(p.heading(24))
-                .tracking(24 * p.headingTracking)
+                .font(p.heading(23))
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

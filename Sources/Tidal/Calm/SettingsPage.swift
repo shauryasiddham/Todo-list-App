@@ -122,7 +122,7 @@ struct SettingsPage: View {
                         .padding(.vertical, 6)
                         .background {
                             RoundedRectangle(cornerRadius: 8)
-                                .fill(on ? p.surface : .clear)
+                                .fill(on ? p.raised : .clear)
                                 .shadow(color: .black.opacity(on ? 0.12 : 0), radius: 2, y: 1)
                         }
                         .contentShape(.rect)
@@ -287,7 +287,7 @@ private struct OpenPicture: View {
 
     private var bar: some View { Capsule().fill(p.circle.opacity(0.5)).frame(width: 110, height: 5) }
     private var panel: some View {
-        RoundedRectangle(cornerRadius: 7).fill(p.surface).shadow(color: .black.opacity(0.14), radius: 4, y: 2)
+        RoundedRectangle(cornerRadius: 7).fill(p.raised).shadow(color: .black.opacity(0.14), radius: 4, y: 2)
     }
 }
 

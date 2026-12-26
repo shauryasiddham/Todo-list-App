@@ -16,7 +16,6 @@ struct RootView: View {
     @AppStorage(Prefs.openStyle) private var openStyle: OpenStyle = .grow
 
     @State private var today = Calendar.current.startOfDay(for: .now)
-    @State private var keys = KeyMonitor()
     @State private var didStart = false
 
     var body: some View {
@@ -53,10 +52,12 @@ struct RootView: View {
 
     private func start() {
         context.undoManager = undoManager
-        keys.install(app: app, context: context)
+        KeyMonitor.shared.install(app: app, context: context)
         guard !didStart else { return }
         didStart = true
         themes.applyAppearance()
+        // A clicked reminder may already have picked where to go.
+        guard app.detailTaskID == nil else { return }
         switch startPage {
         case "inbox": app.destination = .inbox
         case "upcoming": app.destination = .upcoming
@@ -81,7 +82,6 @@ struct RootView: View {
                 SidePanel(task: task).transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .ignoresSafeArea(edges: .top)
         .overlay {
             if let task = openTask, presentation(of: task) == .popup { PopupPanel(task: task).transition(.opacity) }
         }
@@ -90,6 +90,7 @@ struct RootView: View {
         }
         .animation(.easeOut(duration: 0.2), value: app.destination)
         .clipped()
+        .ignoresSafeArea(edges: .top)
     }
 
     @ViewBuilder
@@ -297,6 +298,8 @@ private struct Sheets: ViewModifier {
 /// Single-key shortcuts, active whenever you're not typing in a field.
 @MainActor
 final class KeyMonitor {
+    /// One for the whole app, however often the window is closed and reopened.
+    static let shared = KeyMonitor()
     private var monitor: Any?
     private var lastG: Date = .distantPast
 

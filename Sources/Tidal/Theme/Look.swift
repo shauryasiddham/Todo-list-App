@@ -167,6 +167,8 @@ struct Palette: Equatable {
     var strongEdge: Color { ink.color.opacity(0.27) }
     var wash: Color { ink.color.opacity(0.05) }
     var strongWash: Color { ink.color.opacity(0.09) }
+    /// A small raised piece on a washed background: white in light looks, visibly lighter in dark ones.
+    var raised: Color { dark ? ThemeStore.mix(card, with: ink, 0.17).color : card.color }
     var lift: Double { dark ? 0.3 : 0.075 }
 
     func priority(_ p: Int) -> Color? {
