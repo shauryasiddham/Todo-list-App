@@ -16,7 +16,7 @@ struct CheckCircle: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                Circle().fill(checked ? p.tint : (hovering ? p.strongWash : Color.clear))
+                if checked || hovering { Circle().fill(checked ? p.tint : p.strongWash) }
                 Circle().strokeBorder(checked ? p.tint : (tint ?? p.circle), lineWidth: 1.5)
                 Tick()
                     .trim(from: 0, to: checked ? 1 : 0)
@@ -138,6 +138,7 @@ struct TaskCardView: View {
     @AppStorage(Prefs.showProject) private var showProject = true
     @AppStorage(Prefs.showSubtaskCount) private var showSubtasks = true
     @AppStorage(Prefs.showCommentCount) private var showComments = true
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var hovering = false
     @State private var dropTarget = false
 
@@ -217,7 +218,7 @@ struct TaskCardView: View {
                 .foregroundStyle(checked ? p.quiet : p.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 1)
-                .accessibilityLabel([task.title, details].joined(separator: ", "))
+                .accessibilityLabel(voiceOver ? [task.title, details].joined(separator: ", ") : task.title)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { app.open(task) }
         }
@@ -235,14 +236,16 @@ struct TaskCardView: View {
                     .fixedSize()
                     .opacity(noticed ? 0 : 1)
             }
-            Text(details)
-                .foregroundStyle(p.design.alwaysShowDetails && hint?.isLate == true ? p.tintText : p.quiet)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .opacity(noticed ? 1 : 0)
-                .offset(x: noticed ? 0 : 5)
-                // Gives way to a long title before the title has to wrap.
-                .frame(minWidth: 0, maxWidth: layout.listWidth * 0.46, alignment: .trailing)
+            // Gathering these reads sub-tasks and comments, so only do it for a card that shows them.
+            if noticed {
+                Text(details)
+                    .foregroundStyle(p.design.alwaysShowDetails && hint?.isLate == true ? p.tintText : p.quiet)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    // Gives way to a long title before the title has to wrap.
+                    .frame(minWidth: 0, maxWidth: layout.listWidth * 0.46, alignment: .trailing)
+                    .transition(.opacity.combined(with: .offset(x: 5)))
+            }
         }
         .font(p.body(layout.metaSize))
         .monospacedDigit()
@@ -288,13 +291,15 @@ struct TaskCardView: View {
         }
     }
 
+    @ViewBuilder
     private var insertionLine: some View {
-        Capsule()
-            .fill(p.tint)
-            .frame(height: 2.5)
-            .offset(y: p.design.cardStyle == .joined ? -1 : -(p.design.cardGap / 2 + 1))
-            .opacity(dropTarget ? 1 : 0)
-            .allowsHitTesting(false)
+        if dropTarget {
+            Capsule()
+                .fill(p.tint)
+                .frame(height: 2.5)
+                .offset(y: p.design.cardStyle == .joined ? -1 : -(p.design.cardGap / 2 + 1))
+                .allowsHitTesting(false)
+        }
     }
 }
 
