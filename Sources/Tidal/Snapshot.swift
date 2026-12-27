@@ -23,6 +23,10 @@ enum Snapshot {
         guard !started else { return }
         started = true
         Task {
+            if CommandLine.arguments.contains("--scroll-only") {
+                await compareScrolling(app: app, themes: themes, designs: designs, context: container.mainContext)
+                exit(0)
+            }
             checkReadability()
             await run(app: app, themes: themes, designs: designs, container: container) {
                 AnyView(SettingsView()
@@ -197,18 +201,27 @@ enum Snapshot {
         print("stress: first layout of 1,000 tasks took \(clock.now - begun)")
         await shoot(window, "stress")
         measureScrolling(window)
-        // The same list as 3.0 drew it, on the same machine, for a fair comparison.
-        designs.prefs = .open
-        app.go(.today)
-        await pause(0.5)
-        app.go(.upcoming)
-        await pause(1)
-        print("stress: next line is the Open design")
-        measureScrolling(window)
-        designs.prefs = .panels
-        await pause(0.5)
         await shoot(window, "stress-end")
         print("done")
+    }
+
+    /// Panels and Open, turn about, in the same process.
+    private static func compareScrolling(app: AppState, themes: ThemeStore, designs: DesignStore, context: ModelContext) async {
+        _ = seed(context)
+        await pause(2)
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) else { exit(1) }
+        window.setContentSize(NSSize(width: 1120, height: 760))
+        themes.look = .clay
+        themes.appearance = .light
+        SampleData.stress(count: 1000, in: context)
+        for name in ["panels", "open", "panels", "open"] {
+            designs.prefs = name == "open" ? .open : .panels
+            app.go(.today)
+            await pause(0.7)
+            app.go(.upcoming)
+            await pause(1.2)
+            measureScrolling(window, name: name)
+        }
     }
 
     private static func scroller(_ view: NSView?) -> NSScrollView? {
@@ -227,7 +240,7 @@ enum Snapshot {
     }
 
     /// Scrolls steadily through 1,000 tasks and reports how long each frame's work takes.
-    private static func measureScrolling(_ window: NSWindow) {
+    private static func measureScrolling(_ window: NSWindow, name: String = "") {
         guard let s = scroller(window.contentView) else { return print("stress: nothing to scroll") }
         var times: [Double] = []
         for _ in 0..<240 {
@@ -240,7 +253,7 @@ enum Snapshot {
             times.append((CACurrentMediaTime() - begun) * 1000)
         }
         times.sort()
-        print(String(format: "stress: scroll step median %.1f ms, 95th %.1f ms, worst %.1f ms", times[120], times[228], times[239]))
+        print(String(format: "stress: %@ scroll step median %.1f ms, 95th %.1f ms, worst %.1f ms", name, times[120], times[228], times[239]))
     }
 
     private static func checkKeys(app: AppState, window: NSWindow) async {

@@ -24,6 +24,10 @@ jobs:
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: build/Tidal.app/Contents/MacOS/Tidal --snapshots "$PWD/build/snapshots"
         timeout-minutes: 8
+      - name: Compare scrolling with 3.0.0
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        run: ./scripts/compare-scrolling.sh 3.0.0
+        timeout-minutes: 8
       - name: Print small copies of the photographs
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: |
