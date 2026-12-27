@@ -122,6 +122,7 @@ enum Snapshot {
             let advanced = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 740),
                                     styleMask: [.titled, .closable], backing: .buffered, defer: false)
             advanced.isReleasedWhenClosed = false
+            advanced.toolbarStyle = .preference // as in the real Settings window
             advanced.contentView = NSHostingView(rootView: settings())
             advanced.center()
             advanced.orderFront(nil)
@@ -196,6 +197,16 @@ enum Snapshot {
         print("stress: first layout of 1,000 tasks took \(clock.now - begun)")
         await shoot(window, "stress")
         measureScrolling(window)
+        // The same list as 3.0 drew it, on the same machine, for a fair comparison.
+        designs.prefs = .open
+        app.go(.today)
+        await pause(0.5)
+        app.go(.upcoming)
+        await pause(1)
+        print("stress: next line is the Open design")
+        measureScrolling(window)
+        designs.prefs = .panels
+        await pause(0.5)
         await shoot(window, "stress-end")
         print("done")
     }

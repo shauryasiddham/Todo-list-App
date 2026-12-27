@@ -59,12 +59,22 @@ struct SectionSlice: ViewModifier {
         let d = p.design
         content.background {
             if isOn && d.framesSections {
-                SliceShape(first: first, last: last, radius: d.sectionRadius).fill(p.sectionFill)
-                SliceEdge(first: first, last: last, radius: max(d.sectionRadius - 0.5, 0))
-                    .stroke(p.sectionEdge, lineWidth: 1)
-                    .padding(.horizontal, 0.5)
-                    .padding(.top, first ? 0.5 : 0)
-                    .padding(.bottom, last ? 0.5 : 0)
+                if first || last {
+                    SliceShape(first: first, last: last, radius: d.sectionRadius).fill(p.sectionFill)
+                    SliceEdge(first: first, last: last, radius: max(d.sectionRadius - 0.5, 0))
+                        .stroke(p.sectionEdge, lineWidth: 1)
+                        .padding(.horizontal, 0.5)
+                        .padding(.top, first ? 0.5 : 0)
+                        .padding(.bottom, last ? 0.5 : 0)
+                } else {
+                    // Nearly every slice of a long list is one of these: plain rectangles draw fastest.
+                    Rectangle().fill(p.sectionFill)
+                    HStack(spacing: 0) {
+                        Rectangle().fill(p.sectionEdge).frame(width: 1)
+                        Spacer(minLength: 0)
+                        Rectangle().fill(p.sectionEdge).frame(width: 1)
+                    }
+                }
             }
         }
     }
@@ -138,7 +148,7 @@ struct GroupHeading<Trailing: View>: View {
                 .foregroundStyle(bold ? p.text : p.quiet)
             if let detail { Text(detail).font(p.body(13)).foregroundStyle(p.quiet) }
             Spacer(minLength: 8)
-            trailing()
+            trailing().padding(.trailing, p.design.showCount ? 8 : 0)
             SectionCount(count: count)
         }
         .modifier(SectionTop(alone: count == 0 && !isLane))

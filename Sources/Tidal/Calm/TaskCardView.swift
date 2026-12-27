@@ -61,17 +61,22 @@ struct CardSurface: ViewModifier {
     func body(content: Content) -> some View {
         let d = p.design
         let noticed = hovering || selected || open
-        let shape = SliceShape(first: first, last: last, radius: radius)
         let whole = first && last
+        // Plain rounded rectangles are much cheaper to draw than custom outlines.
+        let shape = whole ? AnyShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            : AnyShape(SliceShape(first: first, last: last, radius: radius))
         let lifted = noticed && (d.lifts || open)
         content
             .background {
-                shape
-                    .fill(p.cardFill(noticed: noticed))
-                    .shadow(color: .black.opacity(shadow(lifted)), radius: open ? 16 : 9, y: open ? 8 : 5)
+                if shadow(lifted) > 0 {
+                    shape.fill(p.cardFill(noticed: noticed))
+                        .shadow(color: .black.opacity(shadow(lifted)), radius: open ? 16 : 9, y: open ? 8 : 5)
+                } else {
+                    fill(whole, p.cardFill(noticed: noticed))
+                }
                 if p.projectAmount > 0, let project { shape.fill(project.opacity(p.projectAmount)) }
-                shape.fill(p.highlight(priority: priority, project: project)
-                    .opacity(open ? 0 : p.tintAmount(hovering: hovering, selected: selected)))
+                let amount = open ? 0 : p.tintAmount(hovering: hovering, selected: selected)
+                if amount > 0 { shape.fill(p.highlight(priority: priority, project: project).opacity(amount)) }
             }
             .overlay(alignment: .leading) {
                 if d.priorityStrip > 0, let color = p.priority(priority) {
@@ -82,10 +87,13 @@ struct CardSurface: ViewModifier {
                 }
             }
             .overlay {
-                if d.cardBorderWidth > 0 {
+                if d.cardBorderWidth > 0 && whole {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .strokeBorder(p.cardEdge(noticed: noticed), lineWidth: d.cardBorderWidth)
+                        .allowsHitTesting(false)
+                } else if d.cardBorderWidth > 0 {
                     SliceEdge(first: first, last: last, radius: radius)
                         .stroke(p.cardEdge(noticed: noticed), lineWidth: d.cardBorderWidth)
-                        .padding(whole ? d.cardBorderWidth / 2 : 0)
                         .allowsHitTesting(false)
                 }
             }
@@ -93,6 +101,15 @@ struct CardSurface: ViewModifier {
                 if !last { Rectangle().fill(p.cardEdge(noticed: false)).frame(height: 1).allowsHitTesting(false) }
             }
             .offset(y: noticed && !open && whole && d.lifts && !reduceMotion ? -1 : 0)
+    }
+
+    @ViewBuilder
+    private func fill(_ whole: Bool, _ color: Color) -> some View {
+        if whole {
+            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(color)
+        } else {
+            SliceShape(first: first, last: last, radius: radius).fill(color)
+        }
     }
 
     private func shadow(_ lifted: Bool) -> Double {
@@ -253,12 +270,22 @@ struct TaskCardView: View {
         return parts.joined(separator: " · ")
     }
 
+    @ViewBuilder
     private func selectionRing(_ on: Bool) -> some View {
-        RoundedRectangle(cornerRadius: layout.cardRadius + 3, style: .continuous)
-            .strokeBorder(p.tint, lineWidth: 2)
-            .padding(-3)
-            .opacity(on ? 1 : 0)
-            .allowsHitTesting(false)
+        if on {
+            if p.design.cardStyle == .joined {
+                // Inside the row, so the next one can't cover it.
+                SliceShape(first: first, last: last, radius: max(layout.cardRadius - 1, 0))
+                    .stroke(p.tint, lineWidth: 2)
+                    .padding(1)
+                    .allowsHitTesting(false)
+            } else {
+                RoundedRectangle(cornerRadius: layout.cardRadius + 3, style: .continuous)
+                    .strokeBorder(p.tint, lineWidth: 2)
+                    .padding(-3)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 
     private var insertionLine: some View {

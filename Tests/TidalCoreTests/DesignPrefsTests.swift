@@ -48,7 +48,9 @@ final class DesignPrefsTests: XCTestCase {
             (true, 0x282523, 0x34302D, 0xF1EFE8, 0xAAA69A, 0xD97F5F),
         ]
         for (dark, page, card, ink, mute, accent) in looks {
-            for fill in [0.0, 1], strength in [0.0, 1], opacity in [0.0, 1], tint in [0.0, 1] {
+            for mask in 0..<16 {
+                func pick(_ bit: Int) -> Double { mask & (1 << bit) == 0 ? 0 : 1 }
+                let (fill, strength, opacity, tint) = (pick(0), pick(1), pick(2), pick(3))
                 var d = DesignPrefs()
                 (d.sectionFill, d.sidebarFill, d.hoverStrength, d.selectedStrength) = (fill, fill, strength, strength)
                 (d.cardOpacity, d.projectTint, d.pageTint) = (opacity, tint, tint)
