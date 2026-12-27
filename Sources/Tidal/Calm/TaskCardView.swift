@@ -44,26 +44,60 @@ private struct Tick: Shape {
     }
 }
 
-/// A card's surface: quiet at rest; brighter, sharper and slightly raised when noticed.
+/// A card's surface, as the design describes it: at rest, noticed, selected or open.
 struct CardSurface: ViewModifier {
-    let raised: Bool
-    let open: Bool
+    var hovering = false
+    var selected = false
+    var open = false
     var radius: Double
+    var priority = 4
+    var project: Color?
+    /// Joined cards share edges with their neighbours.
+    var first = true, last = true
 
     @Environment(\.palette) private var p
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let lit = raised || open
+        let d = p.design
+        let noticed = hovering || selected || open
+        let shape = SliceShape(first: first, last: last, radius: radius)
+        let whole = first && last
+        let lifted = noticed && (d.lifts || open)
         content
             .background {
                 shape
-                    .fill(lit ? p.surface : p.resting)
-                    .shadow(color: .black.opacity(lit ? p.lift : 0), radius: open ? 16 : 9, y: open ? 8 : 5)
+                    .fill(p.cardFill(noticed: noticed))
+                    .shadow(color: .black.opacity(shadow(lifted)), radius: open ? 16 : 9, y: open ? 8 : 5)
+                if p.projectAmount > 0, let project { shape.fill(project.opacity(p.projectAmount)) }
+                shape.fill(p.highlight(priority: priority, project: project)
+                    .opacity(open ? 0 : p.tintAmount(hovering: hovering, selected: selected)))
             }
-            .overlay { shape.strokeBorder(lit ? p.strongEdge : p.edge, lineWidth: 1) }
-            .offset(y: raised && !open && !reduceMotion ? -1 : 0)
+            .overlay(alignment: .leading) {
+                if d.priorityStrip > 0, let color = p.priority(priority) {
+                    Rectangle().fill(color).frame(width: d.priorityStrip)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .clipShape(shape)
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay {
+                if d.cardBorderWidth > 0 {
+                    SliceEdge(first: first, last: last, radius: radius)
+                        .stroke(p.cardEdge(noticed: noticed), lineWidth: d.cardBorderWidth)
+                        .padding(whole ? d.cardBorderWidth / 2 : 0)
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if !last { Rectangle().fill(p.cardEdge(noticed: false)).frame(height: 1).allowsHitTesting(false) }
+            }
+            .offset(y: noticed && !open && whole && d.lifts && !reduceMotion ? -1 : 0)
+    }
+
+    private func shadow(_ lifted: Bool) -> Double {
+        let strength = p.design.cardShadow
+        return lifted ? p.lift * strength * 2 : p.lift * max(strength - 0.5, 0) * 1.2
     }
 }
 
@@ -77,6 +111,7 @@ enum CardPlace {
 struct TaskCardView: View {
     let task: TaskItem
     var place: CardPlace
+    var first = true, last = true
 
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
@@ -96,6 +131,8 @@ struct TaskCardView: View {
         let selected = app.selectedTaskID == id
         let noticed = hovering || selected || chosen
         let checked = app.isChecked(task)
+        let joined = p.design.cardStyle == .joined && !grown
+        let project = task.project.flatMap { $0.isInbox ? nil : $0.color.color }
 
         VStack(alignment: .leading, spacing: 0) {
             line(checked: checked, noticed: noticed, grown: grown)
@@ -111,7 +148,9 @@ struct TaskCardView: View {
         .padding(.trailing, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .clipped()
-        .modifier(CardSurface(raised: noticed, open: grown, radius: layout.cardRadius))
+        .modifier(CardSurface(hovering: hovering, selected: selected || chosen, open: grown, radius: layout.cardRadius,
+                              priority: checked ? 4 : task.priority, project: project,
+                              first: !joined || first, last: !joined || last))
         .overlay { selectionRing(selected && !grown) }
         .overlay(alignment: .top) { insertionLine }
         .opacity(checked && place != .completed ? 0.6 : 1)
@@ -140,7 +179,7 @@ struct TaskCardView: View {
                 .layoutPriority(1) // must be outermost, or the stack ignores it
             if !grown {
                 Spacer(minLength: 8)
-                facts(noticed: noticed)
+                facts(noticed: noticed || p.design.alwaysShowDetails)
             }
         }
     }
@@ -180,7 +219,7 @@ struct TaskCardView: View {
                     .opacity(noticed ? 0 : 1)
             }
             Text(details)
-                .foregroundStyle(p.quiet)
+                .foregroundStyle(p.design.alwaysShowDetails && hint?.isLate == true ? p.tintText : p.quiet)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .opacity(noticed ? 1 : 0)
@@ -226,7 +265,7 @@ struct TaskCardView: View {
         Capsule()
             .fill(p.tint)
             .frame(height: 2.5)
-            .offset(y: -5)
+            .offset(y: p.design.cardStyle == .joined ? -1 : -(p.design.cardGap / 2 + 1))
             .opacity(dropTarget ? 1 : 0)
             .allowsHitTesting(false)
     }

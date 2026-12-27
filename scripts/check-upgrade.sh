@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# Proves that tasks made in Tidal 2.2.0 open intact in this build. Build machines only:
+# Proves that tasks made in earlier versions of Tidal open intact in this build. Build machines only:
 # it works on the real Tidal folder, so it refuses to run anywhere that isn't CI.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ "${CI:-}" == "true" ]] || { echo "Only runs on CI."; exit 1; }
 
 DATA="$HOME/Library/Application Support/Tidal"
+for FROM in 2.2.0 3.0.0; do
+echo "== from $FROM"
 OLD="$(mktemp -d)"
-curl -fsSL -o "$OLD/Tidal.zip" "https://github.com/shauryasiddham/Todo-list-App/releases/download/v2.2.0/Tidal.zip"
+curl -fsSL -o "$OLD/Tidal.zip" "https://github.com/shauryasiddham/Todo-list-App/releases/download/v$FROM/Tidal.zip"
 ditto -x -k "$OLD/Tidal.zip" "$OLD"
+# This is the build machine's own folder, holding only what this script put there.
+rm -rf "$DATA"
 mkdir -p "$DATA/Import"
 cat > "$DATA/Import/a.json" <<'JSON'
 {"version":1,"tasks":[
@@ -45,4 +49,5 @@ grep -q "^tasks: 3$" <<<"$OUT"
 grep -q "^Maths worksheet | School | p2 | 2030-12-0[45]T.* | false | - | From Mr Tan | automatic$" <<<"$OUT"
 grep -q "^Call Grandma | Personal | p1 | .* | true | every sun |  | automatic$" <<<"$OUT"
 grep -q "^Plan the trip | Inbox | p4 | - | false | - |  | automatic$" <<<"$OUT"
-echo "✓ A 2.2.0 database opens with every task intact"
+echo "✓ A $FROM database opens with every task intact"
+done

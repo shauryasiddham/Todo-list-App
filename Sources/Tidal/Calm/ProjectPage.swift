@@ -62,7 +62,7 @@ struct ProjectPage: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Heading(project.isInbox ? "Inbox" : project.name, size: 36)
+            PageTitle(project.isInbox ? "Inbox" : project.name)
             Spacer(minLength: 12)
             ProjectActions(project: project)
                 .opacity(hovering ? 1 : 0.55)
@@ -86,8 +86,13 @@ struct ProjectPage: View {
     @ViewBuilder
     private func list(_ sections: [TaskSection], _ loose: [TaskItem], _ bySection: [PersistentIdentifier?: [TaskItem]]) -> some View {
         if !loose.isEmpty {
-            Color.clear.frame(height: 24)
-            CardStack(tasks: loose, place: .project)
+            let headed = p.design.sectionStyle != .none
+            if headed {
+                GroupHeading(title: sections.isEmpty ? "Tasks" : "No section", count: loose.count)
+            } else {
+                Color.clear.frame(height: 24)
+            }
+            CardStack(tasks: loose, place: .project, inSection: headed)
         }
         ForEach(sections) { section in
             SectionHeading(section: section, count: bySection[section.persistentModelID]?.count ?? 0)
@@ -116,18 +121,17 @@ struct ProjectPage: View {
     private func lane(_ section: TaskSection?, _ tasks: [TaskItem]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let section {
-                SectionHeading(section: section, count: tasks.count, collapses: false)
+                SectionHeading(section: section, count: tasks.count, collapses: false, isLane: true)
             } else {
-                GroupHeading(title: "No section")
+                GroupHeading(title: "No section", count: tasks.count, isLane: true)
             }
-            ForEach(tasks) { task in
-                BoardCard(task: task)
-                    .padding(.bottom, layout.cardSpacing)
-                    .transition(.opacity)
+            VStack(alignment: .leading, spacing: layout.cardSpacing) {
+                ForEach(tasks) { BoardCard(task: $0).transition(.opacity) }
+                Color.clear.frame(height: 44)
             }
-            Color.clear.frame(height: 60)
+            .padding(.horizontal, p.design.framesSections ? p.design.sectionPadding : 0)
+            .modifier(SectionSlice(last: true))
         }
-        .padding(.horizontal, 6)
         .frame(width: layout.columnWidth, alignment: .top)
         .modifier(TaskDrop(radius: 16) { TaskOps.move($0, to: project, section: section, in: context) })
     }
@@ -194,6 +198,8 @@ struct SectionHeading: View {
     @Bindable var section: TaskSection
     let count: Int
     var collapses = true
+    /// A board column always continues below its heading.
+    var isLane = false
 
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
@@ -201,10 +207,11 @@ struct SectionHeading: View {
     @FocusState private var naming: Bool
     @State private var hovering = false
 
-    init(section: TaskSection, count: Int, collapses: Bool = true) {
+    init(section: TaskSection, count: Int, collapses: Bool = true, isLane: Bool = false) {
         self.section = section
         self.count = count
         self.collapses = collapses
+        self.isLane = isLane
     }
 
     private var isRenaming: Bool { app.renamingSectionID == section.persistentModelID }
@@ -226,7 +233,7 @@ struct SectionHeading: View {
                     .foregroundStyle(p.text)
                     .onTapGesture(count: 2) { app.renamingSectionID = section.persistentModelID }
                     .onTapGesture { fold() }
-                if collapses && section.isCollapsed { Text("\(count)").font(p.body(13)).foregroundStyle(p.quiet) }
+                if collapses && section.isCollapsed && !p.design.showCount { Text("\(count)").font(p.body(13)).foregroundStyle(p.quiet) }
             }
             Spacer(minLength: 4)
             HStack(spacing: 12) {
@@ -246,11 +253,9 @@ struct SectionHeading: View {
             }
             .font(p.body(13))
             .opacity(hovering ? 1 : 0)
+            SectionCount(count: count)
         }
-        .padding(.leading, 2)
-        .padding(.top, 24)
-        .padding(.bottom, 9)
-        .contentShape(.rect)
+        .modifier(SectionTop(alone: !isLane && (count == 0 || section.isCollapsed)))
         .onHover { hovering = $0 }
         .animation(Motion.standard, value: hovering)
         .modifier(TaskDrop { TaskOps.move($0, to: section.project, section: section, in: context) })
@@ -307,7 +312,8 @@ struct BoardCard: View {
             Spacer(minLength: 0)
         }
         .padding(layout.cardPadding)
-        .modifier(CardSurface(raised: noticed, open: false, radius: layout.cardRadius))
+        .modifier(CardSurface(hovering: hovering, selected: noticed && !hovering, radius: layout.cardRadius,
+                              priority: checked ? 4 : task.priority))
         .opacity(checked ? 0.6 : 1)
         .contentShape(.rect)
         .onTapGesture { app.open(task) }

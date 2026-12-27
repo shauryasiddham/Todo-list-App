@@ -4,7 +4,7 @@
 
 <h1 align="center">Tidal</h1>
 
-<p align="center">A calm to-do app for macOS 26. One page, one input, and reminders before every deadline.</p>
+<p align="center">A calm to-do app for macOS 26. Clear sections, one input, and reminders before every deadline.</p>
 
 ---
 
@@ -61,9 +61,18 @@ There are 12 ready-made projects:
 
 Each comes with sections, recurring tasks and sub-task checklists. Pick one, rename it, choose a colour, and go.
 
-### Advanced settings
-**Settings → Advanced…** keeps every finer control: custom themes, sizes, sidebar order, row details, motion, sounds
-and completion effects. Choosing a custom theme replaces the look until you go back to one.
+### Make it yours
+Start from **Panels** (divided sections, the default), **Open** (just cards on a page) or **Bold**. Then fine-tune it in
+**Settings → Advanced… → Design**, with a live preview:
+
+- **Sections:** none, line, panel or outlined; background, border, corners, spacing, header strip and task count.
+- **Highlights:** what happens when you point at or select a task, how strongly, and in which colour.
+- **Cards:** separate or joined rows, opacity, borders, shadow, priority strip and project colour.
+- **Sidebar:** plain, panel or floating; icons, project colours and how the current page is marked.
+- **Page:** background tint and a see-through window.
+
+Save any setup as your own style. Text stays readable at every setting. The other Advanced tabs hold custom themes,
+sizes, sidebar order, motion, sounds and completion effects.
 
 ### Keyboard
 | Keys | Action |

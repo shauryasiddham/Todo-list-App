@@ -33,7 +33,7 @@ struct TodayPage: View {
 
         Page {
             TimelineView(.everyMinute) { context in
-                Heading(Self.greeting(at: context.date), size: 36)
+                PageTitle(Self.greeting(at: context.date))
             }
             PageInput(placeholder: "What needs doing?", defaults: ComposerDefaults(dueDate: today),
                       focusTick: app.inlineComposerTick, onAdd: announce)
@@ -45,8 +45,9 @@ struct TodayPage: View {
                 CardStack(tasks: earlier, place: .today)
             }
             if !now.isEmpty {
-                if earlier.isEmpty { Color.clear.frame(height: 24) } else { GroupHeading(title: "Today") }
-                CardStack(tasks: now, place: .today)
+                let headed = !earlier.isEmpty || p.design.sectionStyle != .none
+                if headed { GroupHeading(title: "Today", count: now.count) } else { Color.clear.frame(height: 24) }
+                CardStack(tasks: now, place: .today, inSection: headed)
             }
             if shown.isEmpty {
                 EmptyNote(title: "That’s everything for today.", message: "Tomorrow’s tasks are in Upcoming.")
@@ -62,8 +63,7 @@ struct TodayPage: View {
     }
 
     private func earlierHeading(_ tasks: [TaskItem]) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            GroupHeading(title: "Earlier")
+        GroupHeading(title: "Earlier", count: tasks.count) {
             Button("Move to today") { moveToToday(tasks) }
                 .buttonStyle(QuietButton())
                 .font(p.body(13))
@@ -123,7 +123,7 @@ struct UpcomingPage: View {
 
         ScrollViewReader { proxy in
             Page {
-                Heading("Upcoming", size: 36)
+                PageTitle("Upcoming")
                 week(busy: Set(order), proxy: proxy).padding(.top, 20)
                 PageInput(placeholder: "Add a task", defaults: ComposerDefaults(dueDate: app.composerDay ?? tomorrow),
                           focusTick: app.inlineComposerTick)
@@ -131,11 +131,12 @@ struct UpcomingPage: View {
                     .padding(.bottom, 4)
 
                 if !earlier.isEmpty {
-                    GroupHeading(title: "Earlier")
+                    GroupHeading(title: "Earlier", count: earlier.count)
                     CardStack(tasks: earlier, place: .upcoming)
                 }
                 ForEach(order, id: \.self) { day in
-                    GroupHeading(title: DueFormatter.shared.dayLabel(for: day, now: today), detail: detail(day), strong: true)
+                    GroupHeading(title: DueFormatter.shared.dayLabel(for: day, now: today), detail: detail(day), strong: true,
+                                 count: days[day]?.count ?? 0)
                         .modifier(TaskDrop { TaskOps.reschedule($0, to: day, in: context) })
                         .id(day)
                     CardStack(tasks: days[day] ?? [], place: .upcoming)
@@ -235,9 +236,9 @@ struct CompletedPage: View {
         let order = days.keys.sorted(by: >)
 
         Page {
-            Heading("Completed", size: 36)
+            PageTitle("Completed")
             ForEach(order, id: \.self) { day in
-                GroupHeading(title: DueFormatter.shared.dayLabel(for: day))
+                GroupHeading(title: DueFormatter.shared.dayLabel(for: day), count: days[day]?.count ?? 0)
                 CardStack(tasks: days[day] ?? [], place: .completed)
             }
             if shown.isEmpty {
@@ -254,7 +255,7 @@ struct ArchivedPage: View {
 
     var body: some View {
         Page {
-            Heading("Archive", size: 36).padding(.bottom, 24)
+            PageTitle("Archive").padding(.bottom, 24)
             ForEach(projects) { project in
                 HStack {
                     Text(project.name).font(p.body(15)).foregroundStyle(p.text)
@@ -265,7 +266,7 @@ struct ArchivedPage: View {
                 .font(p.body(13.5))
                 .padding(.horizontal, 18)
                 .padding(.vertical, 13)
-                .modifier(CardSurface(raised: false, open: false, radius: 14))
+                .modifier(CardSurface(radius: 14))
                 .padding(.bottom, 8)
             }
             if projects.isEmpty {

@@ -34,6 +34,20 @@ enum Destination: Hashable {
         }
     }
 
+    /// The lighter version used in the sidebar.
+    var outline: String {
+        switch self {
+        case .inbox: "tray"
+        case .today: "sun.max"
+        case .upcoming: "calendar"
+        case .completed: "checkmark.circle"
+        case .archived: "archivebox"
+        case .progress: "flame"
+        case .settings: "gearshape"
+        case .project: "number"
+        }
+    }
+
     var tint: Color {
         switch self {
         case .inbox: CodableColor(hex: 0x3B82F6).color
@@ -50,6 +64,8 @@ enum Destination: Hashable {
 @Observable
 final class AppState {
     var destination: Destination = .today
+    /// The sample in the Design tab: it reacts to the pointer but changes nothing.
+    var isPreview = false
 
     // Sheets & overlays
     var showQuickAdd = false
@@ -119,6 +135,7 @@ final class AppState {
     }
 
     func open(_ task: TaskItem) {
+        guard !isPreview else { return }
         let id = task.persistentModelID
         withAnimation(.tidal) { detailTaskID = detailTaskID == id ? nil : id }
     }
@@ -212,6 +229,7 @@ final class AppState {
     /// Todoist behaviour: a repeating task jumps to its next date; a normal task lingers
     /// briefly (click again to undo), then moves to Completed.
     func toggle(_ task: TaskItem, in context: ModelContext) {
+        guard !isPreview else { return }
         let id = task.uuid
 
         if task.isDone {

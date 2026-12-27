@@ -7,6 +7,8 @@ struct RootView: View {
     @Environment(AppState.self) private var app
     @Environment(ThemeStore.self) private var themes
     @Environment(LayoutStore.self) private var layouts
+    @Environment(DesignStore.self) private var designs
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(Updater.self) private var updater
     @Environment(\.modelContext) private var context
     @Environment(\.undoManager) private var undoManager
@@ -20,9 +22,9 @@ struct RootView: View {
 
     var body: some View {
         let project = currentProject
-        let palette = themes.palette(for: project)
+        let palette = themes.palette(for: project).designed(by: designs.prefs, highContrast: contrast == .increased)
         let theme = themes.theme(for: project)
-        let layout = themes.look == nil ? layouts.prefs : Look.layout
+        let layout = themes.look == nil ? layouts.prefs : layouts.lookPrefs
 
         window(palette)
             .modifier(Sheets(defaults: quickAddDefaults))
@@ -95,7 +97,16 @@ struct RootView: View {
 
     @ViewBuilder
     private func background(_ p: Palette) -> some View {
-        if p.usesThemeBackground { ThemedBackground() } else { p.page.ignoresSafeArea() }
+        let clear = p.design.seeThrough
+        ZStack {
+            if clear > 0 { WindowBlur() }
+            if p.usesThemeBackground {
+                ThemedBackground().overlay(p.tint.opacity(p.design.pageAmount)).opacity(1 - clear)
+            } else {
+                p.page.opacity(1 - clear)
+            }
+        }
+        .ignoresSafeArea()
     }
 
     @ViewBuilder
@@ -155,6 +166,19 @@ struct RootView: View {
     private var quickAddDefaults: ComposerDefaults {
         app.destination == .today ? ComposerDefaults(dueDate: today) : ComposerDefaults(project: currentProject)
     }
+}
+
+/// Blurs whatever is behind the window.
+struct WindowBlur: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .underWindowBackground
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 // MARK: - Panels

@@ -37,43 +37,14 @@ struct Page<Content: View>: View {
     }
 }
 
-/// A small quiet heading above a group of cards.
-struct GroupHeading: View {
-    let title: String
-    var detail: String?
-    var strong = false
+/// The page's own title, at the size set in Advanced.
+struct PageTitle: View {
+    let text: String
+    @Environment(\.layout) private var layout
 
-    @Environment(\.palette) private var p
+    init(_ text: String) { self.text = text }
 
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(title)
-                .font(p.body(13, strong ? .semibold : .regular))
-                .foregroundStyle(strong ? p.text : p.quiet)
-            if let detail { Text(detail).font(p.body(13)).foregroundStyle(p.quiet) }
-        }
-        .padding(.leading, 2)
-        .padding(.top, 24)
-        .padding(.bottom, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(.rect)
-        .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// The cards of one group, evenly spaced, that close up as tasks leave.
-struct CardStack: View {
-    let tasks: [TaskItem]
-    let place: CardPlace
-
-    var body: some View {
-        ForEach(tasks) { task in
-            TaskCardView(task: task, place: place)
-                .padding(.bottom, 8)
-                .id(task.persistentModelID)
-                .transition(.opacity)
-        }
-    }
+    var body: some View { Heading(text, size: layout.headerSize) }
 }
 
 struct EmptyNote: View {

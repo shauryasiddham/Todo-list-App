@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TidalCore
 
 /// The four complete designs. Each has a light and a dark version, chosen to work as a whole,
 /// so there is nothing to tune.
@@ -108,6 +109,10 @@ struct Palette: Equatable {
     /// Custom themes keep their gradient or photo behind everything.
     var usesThemeBackground = false
     var surfaceOpacity: Double = 1
+    /// How the app is divided up; see `designed(by:highContrast:)`.
+    var design = DesignPrefs.open
+    var highContrast = false
+    private var tintScale = 1.0
 
     init(dark: Bool, bg: UInt32, card: UInt32, ink: UInt32, mute: UInt32, accent: UInt32, accentText: UInt32,
          onAccent: UInt32, ring: UInt32, type: Lettering) {
@@ -151,34 +156,95 @@ struct Palette: Equatable {
         ThemeStore.mix(color, with: CodableColor(hex: dark ? 0xFFFFFF : 0x000000), dark ? 0.3 : 0.32)
     }
 
+    // MARK: Design
+
+    /// Applies the user's design, then nudges the quiet text toward the main colour wherever a
+    /// background would make it hard to read.
+    func designed(by d: DesignPrefs, highContrast: Bool = false) -> Palette {
+        var q = self
+        q.design = d
+        q.highContrast = highContrast
+        let highlights: [RGB] = switch d.highlightColor {
+        case .accent: [accent.rgb]
+        case .priority: [accent.rgb] + (1...3).map { CodableColor(hex: priorityHex($0) ?? 0).rgb }
+        case .project: [accent.rgb] + Self.projectColors
+        case .custom: [d.customHighlight]
+        }
+        let s = DesignSurfaces(d, dark: dark, page: bg.rgb, card: card.rgb, ink: ink.rgb, accent: accent.rgb,
+                               highlights: highlights, projects: Self.projectColors)
+        q.bg = CodableColor(s.page)
+        q.card = CodableColor(s.card)
+        q.tintScale = s.tintScale
+        let wanted = highContrast ? 7.0 : 4.5
+        q.mute = CodableColor(mute.rgb.readable(on: s.all, toward: ink.rgb, minimum: wanted))
+        q.accentText = CodableColor(accentText.rgb.readable(on: s.all, toward: ink.rgb, minimum: wanted))
+        return q
+    }
+
+    private static let projectColors = ProjectColor.allCases.map { CodableColor($0.color).rgb }
+
+    private var edgeBoost: Double { highContrast ? 2.2 : 1 }
+    private func line(_ amount: Double) -> Color { ink.color.opacity(min(amount * edgeBoost, 0.85)) }
+
+    var sectionFill: Color { ink.color.opacity(design.sectionAmount) }
+    var sectionStrip: Color { ink.color.opacity(design.stripAmount) }
+    var sectionEdge: Color { line(design.sectionBorder * 0.4) }
+    var sidebarFill: Color { ink.color.opacity(design.sidebarAmount) }
+
+    /// The colour a task lights up in.
+    func highlight(priority level: Int, project: Color?) -> Color {
+        switch design.highlightColor {
+        case .accent: tint
+        case .priority: priority(level) ?? tint
+        case .project: project ?? tint
+        case .custom: CodableColor(design.customHighlight).color
+        }
+    }
+
+    func tintAmount(hovering: Bool, selected: Bool) -> Double {
+        max(hovering ? design.hoverTint : 0, selected ? design.selectedTint : 0) * tintScale
+    }
+
+    /// The filled sidebar row for the page you're on.
+    var sidebarSelected: Double { (0.08 + design.selectedStrength * 0.1) * tintScale }
+    var projectAmount: Double { design.projectAmount * tintScale }
+
+    func cardFill(noticed: Bool) -> Color {
+        card.color.opacity((noticed ? design.noticedOpacity : design.cardOpacity) * surfaceOpacity)
+    }
+
+    func cardEdge(noticed: Bool) -> Color {
+        let extra = noticed && design.sharpens ? design.hoverStrength * 0.32 : 0
+        return line(design.cardBorder * 0.4 + extra)
+    }
+
     // MARK: Roles
 
     var page: Color { bg.color }
     var surface: Color { card.color.opacity(surfaceOpacity) }
-    /// A card at rest: between the page and the full surface, so hovering can brighten it.
-    var resting: Color { ThemeStore.mix(card, with: bg, 0.38).color.opacity(surfaceOpacity) }
     var text: Color { ink.color }
     var quiet: Color { mute.color }
     var tint: Color { accent.color }
     var tintText: Color { accentText.color }
     var onTint: Color { onAccent.color }
     var circle: Color { ring.color }
-    var edge: Color { ink.color.opacity(0.11) }
-    var strongEdge: Color { ink.color.opacity(0.27) }
+    var edge: Color { line(0.11) }
+    var strongEdge: Color { line(0.27) }
     var wash: Color { ink.color.opacity(0.05) }
     var strongWash: Color { ink.color.opacity(0.09) }
     /// A small raised piece on a washed background: white in light looks, visibly lighter in dark ones.
     var raised: Color { dark ? ThemeStore.mix(card, with: ink, 0.17).color : card.color }
     var lift: Double { dark ? 0.3 : 0.075 }
 
-    func priority(_ p: Int) -> Color? {
-        let hex: UInt32? = switch p {
+    func priority(_ p: Int) -> Color? { priorityHex(p).map { CodableColor(hex: $0).color } }
+
+    private func priorityHex(_ p: Int) -> UInt32? {
+        switch p {
         case 1: dark ? 0xF0857C : 0xC93A32
         case 2: dark ? 0xE0A85A : 0xA86A10
         case 3: dark ? 0x7FB0EA : 0x2F6FC0
         default: nil
         }
-        return hex.map { CodableColor(hex: $0).color }
     }
 
     // MARK: Lettering
@@ -228,10 +294,9 @@ struct Palette: Equatable {
 }
 
 extension CodableColor {
-    var luminance: Double {
-        func linear(_ v: Double) -> Double { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
-        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
-    }
+    init(_ rgb: RGB) { self.init(r: rgb.r, g: rgb.g, b: rgb.b) }
+    var rgb: RGB { RGB(r: r, g: g, b: b) }
+    var luminance: Double { rgb.luminance }
 }
 
 extension EnvironmentValues {

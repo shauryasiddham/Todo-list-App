@@ -42,8 +42,21 @@ struct SidebarView: View {
             .scrollIndicators(.never)
             row("Settings", .settings).padding(10)
         }
-        .padding(.top, 46)
+        .padding(.top, p.design.sidebarStyle == .floating ? 38 : 46)
         .frame(width: layout.sidebarWidth)
+        .modifier(SidebarSurface())
+    }
+
+    @ViewBuilder
+    private func heading(_ title: String) -> some View {
+        if p.design.sidebarHeadings {
+            Text(title)
+                .font(p.body(11.5, .semibold))
+                .foregroundStyle(p.quiet)
+                .padding(.leading, 9)
+                .padding(.bottom, 4)
+                .accessibilityAddTraits(.isHeader)
+        }
     }
 
     @ViewBuilder
@@ -64,28 +77,30 @@ struct SidebarView: View {
             let pinned = projects.filter { $0.isFavorite && !$0.isArchived && !$0.isInbox }
             if !pinned.isEmpty {
                 Color.clear.frame(height: 18)
+                heading("Pinned")
                 ForEach(pinned) { ProjectRow(project: $0, depth: 0, showsChildren: false) }
             }
         case .projects:
             let roots = projects.filter { $0.parent == nil && !$0.isInbox && !$0.isArchived && !$0.isFavorite }
             Color.clear.frame(height: 18)
+            heading("Projects")
             ForEach(roots) { ProjectRow(project: $0, depth: 0, showsChildren: true) }
             if projects.allSatisfy({ $0.isInbox || $0.isArchived }) {
-                SidebarRow(title: "New project", selected: false) { app.openProjectEditor() }
+                SidebarRow(title: "New project", symbol: "plus", selected: false) { app.openProjectEditor() }
             }
         }
     }
 
     private var more: some View {
         VStack(alignment: .leading, spacing: 1) {
-            SidebarRow(title: showMore ? "Less" : "More", selected: false) {
+            SidebarRow(title: showMore ? "Less" : "More", symbol: "ellipsis", selected: false) {
                 withAnimation(.tidal) { showMore.toggle() }
             }
             if showMore {
                 VStack(alignment: .leading, spacing: 1) {
-                    SidebarRow(title: "Search", selected: false) { app.showSearch = true }
-                    SidebarRow(title: "New project", selected: false) { app.openProjectEditor() }
-                    SidebarRow(title: "Templates", selected: false) { app.showTemplates = true }
+                    SidebarRow(title: "Search", symbol: "magnifyingglass", selected: false) { app.showSearch = true }
+                    SidebarRow(title: "New project", symbol: "plus", selected: false) { app.openProjectEditor() }
+                    SidebarRow(title: "Templates", symbol: "square.on.square", selected: false) { app.showTemplates = true }
                     row("Completed", .completed)
                     row("Archive", .archived)
                 }
@@ -95,12 +110,37 @@ struct SidebarView: View {
     }
 
     private func row(_ title: String, _ destination: Destination) -> some View {
-        SidebarRow(title: title, selected: app.destination == destination) { app.go(destination) }
+        SidebarRow(title: title, symbol: destination.outline, selected: app.destination == destination) { app.go(destination) }
+    }
+}
+
+/// Plain, a tinted panel with an edge, or a floating card.
+struct SidebarSurface: ViewModifier {
+    @Environment(\.palette) private var p
+
+    func body(content: Content) -> some View {
+        let d = p.design
+        switch d.sidebarStyle {
+        case .plain, .panel:
+            content
+                .background(p.sidebarFill)
+                .overlay(alignment: .trailing) {
+                    if d.sidebarDivider { Rectangle().fill(p.edge).frame(width: 1) }
+                }
+        case .floating:
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+            content
+                .background { shape.fill(p.sidebarFill) }
+                .overlay { shape.strokeBorder(p.edge).opacity(d.sidebarDivider ? 1 : 0) }
+                .padding(8)
+        }
     }
 }
 
 struct SidebarRow: View {
     let title: String
+    var symbol: String?
+    var dot: Color?
     let selected: Bool
     var depth = 0
     let action: () -> Void
@@ -111,21 +151,49 @@ struct SidebarRow: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(p.body(layout.sidebarTextSize, selected ? .semibold : .regular))
-                .foregroundStyle(selected || hovering ? p.text : p.quiet)
-                .lineLimit(1)
+            HStack(spacing: 9) {
+                mark
+                Text(title)
+                    .font(p.body(layout.sidebarTextSize, selected ? .semibold : .regular))
+                    .foregroundStyle(selected || hovering ? p.text : p.quiet)
+                    .lineLimit(1)
+            }
                 .padding(.leading, 9 + CGFloat(depth) * 13)
                 .padding(.trailing, 9)
                 .padding(.vertical, layout.sidebarRowPadding)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8).fill(hovering ? p.wash : .clear))
+                .background(RoundedRectangle(cornerRadius: 8).fill(background))
+                .overlay(alignment: .leading) {
+                    if selected && p.design.sidebarHighlight == .bar {
+                        Capsule().fill(p.tint).frame(width: 3).padding(.vertical, 5)
+                    }
+                }
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(Motion.quick, value: hovering)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var background: Color {
+        if selected && p.design.sidebarHighlight == .fill { return p.tint.opacity(p.sidebarSelected) }
+        return hovering ? p.wash : .clear
+    }
+
+    @ViewBuilder
+    private var mark: some View {
+        let width = layout.sidebarIconSize + 5
+        if let dot {
+            if p.design.sidebarDots {
+                Circle().fill(dot).frame(width: 9, height: 9).frame(width: width)
+            }
+        } else if let symbol, p.design.sidebarIcons {
+            Image(systemName: symbol)
+                .font(.system(size: layout.sidebarIconSize))
+                .foregroundStyle(selected ? p.tintText : p.quiet)
+                .frame(width: width)
+        }
     }
 }
 
@@ -141,7 +209,7 @@ struct ProjectRow: View {
     var body: some View {
         let id = project.persistentModelID
         VStack(alignment: .leading, spacing: 1) {
-            SidebarRow(title: project.name, selected: app.destination == .project(id), depth: depth) { app.go(.project(id)) }
+            SidebarRow(title: project.name, dot: project.color.color, selected: app.destination == .project(id), depth: depth) { app.go(.project(id)) }
                 .draggable("project:" + project.uuid.uuidString) { DragPreview(title: project.name) }
                 .modifier(TaskDrop(action: drop))
                 .contextMenu { ProjectMenuItems(project: project) }
@@ -226,7 +294,7 @@ struct ProgressPage: View {
         let left = max(goal - s.todayCount, 0)
 
         Page {
-            Heading(s.currentStreak == 1 ? "1 day in a row" : "\(s.currentStreak) days in a row", size: 36)
+            PageTitle(s.currentStreak == 1 ? "1 day in a row" : "\(s.currentStreak) days in a row")
             Text(left == 0 ? "Today’s goal is done." : "\(left) more today keeps it going.")
                 .font(p.body(14))
                 .foregroundStyle(p.quiet)

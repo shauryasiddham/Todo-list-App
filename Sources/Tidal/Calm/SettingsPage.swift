@@ -5,6 +5,8 @@ import TidalCore
 struct SettingsPage: View {
     @Environment(ThemeStore.self) private var themes
     @Environment(Updater.self) private var updater
+    @Environment(DesignStore.self) private var designs
+    @Environment(AppState.self) private var app
     @Environment(\.palette) private var p
     @Environment(\.openSettings) private var openAdvanced
     @AppStorage(Prefs.openStyle) private var openStyle: OpenStyle = .grow
@@ -18,9 +20,10 @@ struct SettingsPage: View {
 
     var body: some View {
         Page(width: 740) {
-            Heading("Settings", size: 36)
+            PageTitle("Settings")
             group("Look") { looks }
             group("Appearance") { appearance }
+            group("Sections") { starts }
             group("Opening a task") { openStyles }
             group("Your day") {
                 reminderSettings
@@ -136,6 +139,28 @@ struct SettingsPage: View {
         .disabled(themes.look == nil)
         .opacity(themes.look == nil ? 0.5 : 1)
     }
+
+    private var starts: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 14) {
+                ForEach(DesignStart.allCases) { start in
+                    Choice(title: start.title, detail: start.summary, selected: designs.start == start) {
+                        guard designs.start != start else { return }
+                        designs.apply(start.prefs)
+                        app.say("Switched to \(start.title).") { designs.undo() }
+                    } picture: {
+                        StartPicture(palette: base.designed(by: start.prefs))
+                    }
+                }
+            }
+            HStack(spacing: 14) {
+                if designs.start == nil { Text("You’re using your own design.").foregroundStyle(p.quiet) }
+                Button("Adjust highlights, sections, opacity…") { openAdvanced() }.buttonStyle(QuietButton())
+            }
+        }
+    }
+
+    private var base: Palette { themes.palette(for: nil) }
 
     private var openStyles: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -259,6 +284,42 @@ private struct LookPicture: View {
         .frame(maxWidth: .infinity, minHeight: 118, alignment: .topLeading)
         .background(palette.page)
         .environment(\.palette, palette)
+    }
+}
+
+struct StartPicture: View {
+    let palette: Palette
+
+    var body: some View {
+        let p = palette, d = palette.design
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(0..<4, id: \.self) { i in
+                    Capsule().fill(i == 0 ? p.tint : p.circle.opacity(0.5)).frame(width: i == 0 ? 26 : 20, height: 4)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(10)
+            .background(p.sidebarFill)
+            .overlay(alignment: .trailing) { if d.sidebarDivider { Rectangle().fill(p.edge).frame(width: 1) } }
+            VStack(spacing: 5) {
+                ForEach(0..<3, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(p.cardFill(noticed: false))
+                        .overlay(alignment: .leading) {
+                            if d.priorityStrip > 0, i < 2 { Rectangle().fill(p.priority(i + 1) ?? .clear).frame(width: d.priorityStrip * 0.6) }
+                        }
+                        .clipShape(.rect(cornerRadius: 4))
+                        .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(p.cardEdge(noticed: false)) }
+                }
+            }
+            .padding(7)
+            .background { RoundedRectangle(cornerRadius: 8).fill(p.sectionFill) }
+            .overlay { if d.framesSections { RoundedRectangle(cornerRadius: 8).strokeBorder(p.sectionEdge) } }
+            .padding(9)
+        }
+        .frame(height: 104)
+        .background(p.page)
     }
 }
 

@@ -63,16 +63,14 @@ struct LayoutPrefs: Codable, Equatable {
         chipRadius = v(.chipRadius, d.chipRadius)
     }
 
-    mutating func resetSidebar() {
-        let d = LayoutPrefs()
+    mutating func resetSidebar(to d: LayoutPrefs = LayoutPrefs()) {
         sidebarWidth = d.sidebarWidth
         sidebarRowPadding = d.sidebarRowPadding
         sidebarIconSize = d.sidebarIconSize
         sidebarTextSize = d.sidebarTextSize
     }
 
-    mutating func resetList() {
-        let d = LayoutPrefs()
+    mutating func resetList(to d: LayoutPrefs = LayoutPrefs()) {
         listWidth = d.listWidth
         rowSpacing = d.rowSpacing
         checkboxSize = d.checkboxSize
@@ -81,15 +79,13 @@ struct LayoutPrefs: Codable, Equatable {
         subtaskIndent = d.subtaskIndent
     }
 
-    mutating func resetBoard() {
-        let d = LayoutPrefs()
+    mutating func resetBoard(to d: LayoutPrefs = LayoutPrefs()) {
         columnWidth = d.columnWidth
         cardPadding = d.cardPadding
         cardSpacing = d.cardSpacing
     }
 
-    mutating func resetOther() {
-        let d = LayoutPrefs()
+    mutating func resetOther(to d: LayoutPrefs = LayoutPrefs()) {
         headerSize = d.headerSize
         detailWidth = d.detailWidth
         detailHeight = d.detailHeight
@@ -106,7 +102,12 @@ final class LayoutStore {
         didSet { save() }
     }
 
-    private static let key = "layoutPrefs"
+    /// Sizes for the four looks, kept apart so custom themes keep their own.
+    var lookPrefs: LayoutPrefs {
+        didSet { save() }
+    }
+
+    private static let key = "layoutPrefs", lookKey = "lookLayoutPrefs"
 
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.key),
@@ -115,11 +116,14 @@ final class LayoutStore {
         } else {
             prefs = LayoutPrefs()
         }
+        lookPrefs = UserDefaults.standard.data(forKey: Self.lookKey)
+            .flatMap { try? JSONDecoder().decode(LayoutPrefs.self, from: $0) } ?? Look.layout
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(prefs) {
-            UserDefaults.standard.set(data, forKey: Self.key)
+        guard !Snapshot.isRequested else { return }
+        for (value, key) in [(prefs, Self.key), (lookPrefs, Self.lookKey)] {
+            if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: key) }
         }
     }
 }

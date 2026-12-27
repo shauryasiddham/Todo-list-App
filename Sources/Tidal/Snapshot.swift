@@ -18,16 +18,52 @@ enum Snapshot {
 
     private static var started = false
 
-    static func start(app: AppState, themes: ThemeStore, container: ModelContainer) {
+    static func start(app: AppState, themes: ThemeStore, layouts: LayoutStore, designs: DesignStore,
+                      updater: Updater, container: ModelContainer) {
         guard !started else { return }
         started = true
         Task {
-            await run(app: app, themes: themes, context: container.mainContext)
+            checkReadability()
+            await run(app: app, themes: themes, designs: designs, container: container) {
+                AnyView(SettingsView()
+                    .environment(app).environment(themes).environment(layouts).environment(designs).environment(updater)
+                    .modelContainer(container))
+            }
             exit(0)
         }
     }
 
-    private static func run(app: AppState, themes: ThemeStore, context: ModelContext) async {
+    /// Every look, at both ends of every strength: text must stay readable.
+    private static func checkReadability() {
+        var worst = 21.0, count = 0
+        for look in Look.allCases {
+            for dark in [false, true] {
+                for mask in 0..<64 {
+                    func pick(_ bit: Int) -> Double { mask & (1 << bit) == 0 ? 0 : 1 }
+                    var d = DesignPrefs()
+                    (d.sectionFill, d.sidebarFill, d.cardOpacity) = (pick(0), pick(0), pick(1))
+                    (d.hoverStrength, d.selectedStrength) = (pick(2), pick(2))
+                    (d.projectTint, d.pageTint) = (pick(3), pick(4))
+                    d.highlightColor = pick(5) == 0 ? .accent : .project
+                    let base = look.palette(dark: dark), p = base.designed(by: d)
+                    let colors = ProjectColor.allCases.map { CodableColor($0.color).rgb }
+                    let s = DesignSurfaces(d, dark: dark, page: base.bg.rgb, card: base.card.rgb, ink: base.ink.rgb,
+                                           accent: base.accent.rgb, highlights: colors + [base.accent.rgb], projects: colors)
+                    for background in s.all {
+                        for text in [p.ink, p.mute, p.accentText] where d.highlightColor == .project {
+                            worst = min(worst, text.rgb.contrast(with: background))
+                            count += 1
+                        }
+                    }
+                }
+            }
+        }
+        print(String(format: "stress: readability worst %.2f of %d pairs%@", worst, count, worst < 4.49 ? " FAILED" : ""))
+    }
+
+    private static func run(app: AppState, themes: ThemeStore, designs: DesignStore, container: ModelContainer,
+                            settings: () -> AnyView) async {
+        let context = container.mainContext
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // Only this process sees these; nothing is written to the user's settings.
         let defaults = UserDefaults.standard
@@ -48,15 +84,51 @@ enum Snapshot {
         window.setContentSize(NSSize(width: 1120, height: 760))
         window.center()
 
-        for look in Look.allCases {
-            for mode in [Theme.Appearance.light, .dark] {
-                themes.look = look
-                themes.appearance = mode
-                app.go(.today)
-                app.selectedTaskID = task("Call Grandma")?.persistentModelID
-                await shoot(window, "look-\(look.rawValue)-\(mode.rawValue)")
+        for start in DesignStart.allCases {
+            designs.prefs = start.prefs
+            for look in Look.allCases {
+                for mode in [Theme.Appearance.light, .dark] {
+                    themes.look = look
+                    themes.appearance = mode
+                    app.go(.today)
+                    app.selectedTaskID = task("Call Grandma")?.persistentModelID
+                    await shoot(window, "\(start.rawValue)-\(look.rawValue)-\(mode.rawValue)", wait: 0.7)
+                }
             }
         }
+        themes.look = .clay
+        for mode in [Theme.Appearance.light, .dark] {
+            themes.appearance = mode
+            var odd = DesignPrefs.panels
+            odd.cardStyle = .joined
+            odd.sidebarStyle = .floating
+            odd.sidebarHighlight = .bar
+            odd.highlightColor = .project
+            odd.alwaysShowDetails = true
+            odd.seeThrough = 0.3
+            designs.prefs = odd
+            await shoot(window, "mixed-joined-\(mode.rawValue)")
+            odd = .bold
+            (odd.sectionFill, odd.sectionBorder, odd.hoverStrength, odd.selectedStrength) = (1, 1, 1, 1)
+            (odd.cardBorder, odd.cardBorderWidth, odd.cardShadow, odd.priorityStrip) = (1, 3, 1, 8)
+            (odd.projectTint, odd.pageTint, odd.sidebarFill, odd.highlightColor) = (1, 1, 1, .priority)
+            designs.prefs = odd
+            await shoot(window, "extreme-\(mode.rawValue)")
+            odd = .panels
+            (odd.sectionStyle, odd.hoverStyle) = (.line, .tint)
+            designs.prefs = odd
+            await shoot(window, "line-\(mode.rawValue)")
+            designs.prefs = .panels
+            let advanced = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 740),
+                                    styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            advanced.isReleasedWhenClosed = false
+            advanced.contentView = NSHostingView(rootView: settings())
+            advanced.center()
+            advanced.orderFront(nil)
+            await shoot(advanced, "advanced-design-\(mode.rawValue)", wait: 1.5)
+            advanced.close()
+        }
+        designs.prefs = .panels
         themes.look = .clay
         themes.appearance = .light
         app.go(.today)

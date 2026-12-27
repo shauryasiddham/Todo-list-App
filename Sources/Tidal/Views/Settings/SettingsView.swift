@@ -2,15 +2,17 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The Advanced window: every control from before 3.0, unchanged.
+/// The Advanced window: the Design tab, plus every control from before 3.0.
 struct SettingsView: View {
     @Environment(ThemeStore.self) private var themes
     @Environment(LayoutStore.self) private var layouts
+    @Environment(DesignStore.self) private var designs
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(themes.look.map { "You’re using \($0.title). Pick a theme below to switch to a custom one; sizes apply to custom themes." }
+                Text(themes.look.map { "You’re using \($0.title). Design and Sizes adjust it. Picking a theme replaces it." }
                      ?? "You’re using a custom theme.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -23,9 +25,10 @@ struct SettingsView: View {
             .padding(.vertical, 10)
             tabs
         }
-        .frame(width: 720, height: 640)
+        .frame(width: 760, height: 740)
+        .environment(\.palette, themes.palette(for: nil).designed(by: designs.prefs, highContrast: contrast == .increased))
         .environment(\.theme, themes.current)
-        .environment(\.layout, layouts.prefs)
+        .environment(\.layout, themes.look == nil ? layouts.prefs : layouts.lookPrefs)
         .tint(themes.current.accentColor)
         .onChange(of: themes.look) { themes.applyAppearance() }
         .onChange(of: themes.selectedID) { themes.applyAppearance() }
@@ -33,6 +36,7 @@ struct SettingsView: View {
 
     private var tabs: some View {
         TabView {
+            Tab("Design", systemImage: "square.split.2x1") { DesignSettings() }
             Tab("Themes", systemImage: "paintpalette") { ThemeSettings() }
             Tab("Sizes", systemImage: "arrow.up.left.and.arrow.down.right") { SizesSettings() }
             Tab("Views", systemImage: "list.bullet.rectangle") { ViewSettings() }
