@@ -156,6 +156,7 @@ struct TaskCardView: View {
             line(checked: checked, noticed: noticed, grown: grown)
             if grown {
                 TaskDetailView(task: task, showsTitle: false)
+                    .modifier(SnapshotMark(name: "open task"))
                     .padding(.leading, layout.checkboxSize + 13)
                     .padding(.top, 10)
                     .transition(.opacity)

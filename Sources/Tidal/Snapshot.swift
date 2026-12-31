@@ -8,7 +8,10 @@ import TidalCore
 /// photographs each screen, and quits. Lets the design be checked on a build machine.
 @MainActor
 enum Snapshot {
-    nonisolated static var isRequested: Bool { CommandLine.arguments.contains("--snapshots") }
+    nonisolated static let isRequested = CommandLine.arguments.contains("--snapshots")
+
+    /// Where marked views are on screen, so the checks can see and click them.
+    fileprivate(set) static var marks: [String: (owner: UUID, frame: CGRect)] = [:]
 
     private static var folder: URL {
         let i = CommandLine.arguments.firstIndex(of: "--snapshots") ?? 0
@@ -193,6 +196,7 @@ enum Snapshot {
         await shoot(window, "custom-theme")
         themes.look = .clay
         await checkKeys(app: app, window: window)
+        await checkRevealing(app: app, task: task("Finish the physics"), window: window)
         await checkFolds(app: app, folds: folds, school: school, window: window)
         SampleData.stress(count: 1000, in: context)
         let clock = ContinuousClock()
@@ -280,12 +284,12 @@ enum Snapshot {
         later?.isCollapsed = false
     }
 
-    /// Presses the real arrows, the way VoiceOver does.
+    /// Presses the real arrows with the mouse.
     private static func checkFolds(app: AppState, folds: FoldStore, school: Project, window: NSWindow) async {
         var results: [String] = []
         func expect(_ name: String, _ ok: Bool) { results.append("\(name) \(ok ? "ok" : "FAILED")") }
         func press(_ label: String) async -> Bool {
-            let done = arrow(label, in: window.contentView, depth: 0)?.accessibilityPerformPress() ?? false
+            let done = await click("arrow " + label, in: window)
             await pause(0.7)
             return done
         }
@@ -318,15 +322,46 @@ enum Snapshot {
         print("stress: arrows: " + results.joined(separator: ", "))
     }
 
-    /// Finds a group's arrow among what the window tells VoiceOver.
-    private static func arrow(_ label: String, in element: Any?, depth: Int) -> NSAccessibilityProtocol? {
-        guard depth < 40, let element = element as? NSAccessibilityProtocol else { return nil }
-        if element.accessibilityRole() == .button, element.accessibilityLabel() == label,
-           ["open", "closed"].contains(element.accessibilityValue() as? String ?? "") { return element }
-        for child in element.accessibilityChildren() ?? [] {
-            if let found = arrow(label, in: child, depth: depth + 1) { return found }
+    /// Clicks the middle of a marked view with the mouse.
+    private static func click(_ name: String, in window: NSWindow) async -> Bool {
+        guard let frame = marks[name]?.frame, let view = window.contentView else { return false }
+        let point = view.convert(NSPoint(x: frame.midX, y: view.isFlipped ? frame.midY : view.bounds.height - frame.midY), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                                             pressure: type == .leftMouseDown ? 1 : 0) else { return false }
+            NSApp.postEvent(e, atStart: false)
+            await pause(0.08)
         }
-        return nil
+        return true
+    }
+
+    /// A clicked reminder or search result changes page and opens its task in one go.
+    private static func checkRevealing(app: AppState, task: TaskItem?, window: NSWindow) async {
+        guard let task else { return print("stress: revealing FAILED, no task") }
+        var results: [String] = []
+        func record(_ name: String) {
+            let set = app.detailTaskID == task.persistentModelID, drawn = marks["open task"] != nil
+            results.append("\(name) \(set && drawn ? "ok" : "FAILED (kept \(set), drawn \(drawn), listed \(app.visibleTaskIDs.contains(task.persistentModelID)))")")
+        }
+        app.go(.upcoming)
+        await pause(1)
+        app.reveal(task)
+        await pause(1.2)
+        record("from another page")
+        await shoot(window, "reveal", wait: 0)
+        app.closeTask()
+        await pause(0.6)
+        app.reveal(task)
+        await pause(1.2)
+        record("on the same page")
+        app.go(.today)
+        app.open(task)
+        await pause(1.2)
+        record("into Today")
+        app.closeTask()
+        await pause(0.5)
+        print("stress: revealing: " + results.joined(separator: ", "))
     }
 
     private static func checkKeys(app: AppState, window: NSWindow) async {
@@ -447,6 +482,27 @@ enum Snapshot {
         }
         try? context.save()
         return school
+    }
+}
+
+/// Tells the checks where a view is. Does nothing in normal use.
+struct SnapshotMark: ViewModifier {
+    let name: String
+    @State private var owner = UUID()
+
+    func body(content: Content) -> some View {
+        if Snapshot.isRequested {
+            content.background {
+                GeometryReader { g in
+                    let frame = g.frame(in: .global)
+                    Color.clear
+                        .onChange(of: frame, initial: true) { _, new in Snapshot.marks[name] = (owner, new) }
+                        .onDisappear { if Snapshot.marks[name]?.owner == owner { Snapshot.marks[name] = nil } }
+                }
+            }
+        } else {
+            content
+        }
     }
 }
 

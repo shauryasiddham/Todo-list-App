@@ -73,6 +73,7 @@ struct FoldArrow: View {
                 .contentShape(Rectangle().inset(by: -7))
         }
         .buttonStyle(.plain)
+        .modifier(SnapshotMark(name: "arrow " + name))
         .onHover { hovering = $0 }
         .animation(Motion.quick, value: hovering)
         .help(fold.isClosed ? "Show tasks" : "Hide tasks")
