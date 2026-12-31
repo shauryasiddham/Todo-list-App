@@ -141,6 +141,7 @@ enum Snapshot {
         designs.prefs = .standard
         themes.appearance = .light
         app.go(.today)
+        await pause(0.8)
         if let physics = task("Finish the physics") {
             style(.grow)
             app.open(physics)
@@ -356,9 +357,11 @@ enum Snapshot {
         await pause(1.2)
         record("on the same page")
         app.go(.today)
-        app.open(task)
+        await pause(1)
+        task.section?.isCollapsed = true
+        app.reveal(task)
         await pause(1.2)
-        record("into Today")
+        record("from a closed section")
         app.closeTask()
         await pause(0.5)
         print("stress: revealing: " + results.joined(separator: ", "))

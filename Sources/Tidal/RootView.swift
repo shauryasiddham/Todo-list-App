@@ -59,7 +59,7 @@ struct RootView: View {
         didStart = true
         themes.applyAppearance()
         // A clicked reminder may already have picked where to go.
-        guard app.detailTaskID == nil else { return }
+        guard app.detailTaskID == nil, app.revealingTaskID == nil else { return }
         switch startPage {
         case "inbox": app.destination = .inbox
         case "upcoming": app.destination = .upcoming

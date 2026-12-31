@@ -20,6 +20,12 @@ struct Page<Content: View>: View {
                     .padding(.bottom, 110)
                     .frame(maxWidth: .infinity)
             }
+            .task(id: app.revealingTaskID) {
+                guard let id = app.revealingTaskID else { return }
+                try? await Task.sleep(for: .seconds(0.3))
+                guard !Task.isCancelled else { return }
+                app.finishRevealing(id)
+            }
             .onChange(of: app.selectedTaskID) { _, id in
                 guard let id else { return }
                 withAnimation(.tidal) { proxy.scrollTo(id) }

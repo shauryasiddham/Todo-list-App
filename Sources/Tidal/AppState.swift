@@ -71,6 +71,9 @@ final class AppState {
     var showQuickAdd = false
     var showSearch = false
     var detailTaskID: PersistentIdentifier?
+    /// A task to open as soon as its page is in place. Opened in the same moment as the page
+    /// changes, a card would be marked open but stay drawn closed.
+    private(set) var revealingTaskID: PersistentIdentifier?
     var showProjectEditor = false
     var editingProject: Project?
     var newProjectParent: Project?
@@ -127,6 +130,7 @@ final class AppState {
 
     func go(_ destination: Destination) {
         withAnimation(.tidal) { detailTaskID = nil }
+        revealingTaskID = nil
         selectedTaskID = nil
         hoveredTaskID = nil
         composerSection = nil
@@ -157,7 +161,15 @@ final class AppState {
         if let project = task.project {
             go(project.isInbox ? .inbox : .project(project.persistentModelID))
         }
-        withAnimation(.tidal) { detailTaskID = task.persistentModelID }
+        // Inside a closed section there would be no card to open.
+        if let section = task.section, section.isCollapsed { section.isCollapsed = false }
+        revealingTaskID = task.persistentModelID
+    }
+
+    func finishRevealing(_ id: PersistentIdentifier) {
+        guard revealingTaskID == id else { return }
+        revealingTaskID = nil
+        withAnimation(.tidal) { detailTaskID = id }
     }
 
     /// Puts the cursor in the page's input, or opens a small one where there isn't any.
