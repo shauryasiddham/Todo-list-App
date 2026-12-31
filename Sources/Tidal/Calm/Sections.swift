@@ -136,30 +136,40 @@ struct GroupHeading<Trailing: View>: View {
     var count = 0
     /// A board column goes on below its heading even when it's empty.
     var isLane = false
+    /// Given, the group gets an arrow that shows and hides its tasks.
+    var fold: Fold?
     @ViewBuilder var trailing: () -> Trailing
 
     @Environment(\.palette) private var p
 
+    private var isClosed: Bool { fold?.isClosed == true }
+
     var body: some View {
         let bold = strong || p.design.sectionStyle != .none
         HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Text(title)
-                .font(p.body(13, bold ? .semibold : .regular))
-                .foregroundStyle(bold ? p.text : p.quiet)
-            if let detail { Text(detail).font(p.body(13)).foregroundStyle(p.quiet) }
+            if let fold { FoldArrow(name: title, fold: fold) }
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text(title)
+                    .font(p.body(13, bold ? .semibold : .regular))
+                    .foregroundStyle(bold ? p.text : p.quiet)
+                if let detail { Text(detail).font(p.body(13)).foregroundStyle(p.quiet) }
+                if isClosed { FoldedCount(count: count) }
+            }
+            .contentShape(.rect)
+            .onTapGesture { fold?.toggle() }
             Spacer(minLength: 8)
             trailing().padding(.trailing, p.design.showCount ? 8 : 0)
             SectionCount(count: count)
         }
-        .modifier(SectionTop(alone: count == 0 && !isLane))
+        .modifier(SectionTop(alone: isClosed || (count == 0 && !isLane)))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isHeader)
     }
 }
 
 extension GroupHeading where Trailing == EmptyView {
-    init(title: String, detail: String? = nil, strong: Bool = false, count: Int, isLane: Bool = false) {
-        self.init(title: title, detail: detail, strong: strong, count: count, isLane: isLane) { EmptyView() }
+    init(title: String, detail: String? = nil, strong: Bool = false, count: Int, isLane: Bool = false, fold: Fold? = nil) {
+        self.init(title: title, detail: detail, strong: strong, count: count, isLane: isLane, fold: fold) { EmptyView() }
     }
 }
 

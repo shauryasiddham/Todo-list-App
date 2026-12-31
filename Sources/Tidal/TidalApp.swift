@@ -17,6 +17,7 @@ struct TidalApp: App {
     @State private var themes = ThemeStore()
     @State private var layouts = LayoutStore()
     @State private var designs = DesignStore()
+    @State private var folds = FoldStore()
     @State private var importer: TaskImporter?
     private let container: ModelContainer
 
@@ -38,11 +39,12 @@ struct TidalApp: App {
                 .environment(themes)
                 .environment(layouts)
                 .environment(designs)
+                .environment(folds)
                 .frame(minWidth: 760, minHeight: 520)
                 .onAppear {
                     NSApp.activate()
                     if Snapshot.isRequested {
-                        Snapshot.start(app: app, themes: themes, layouts: layouts, designs: designs, updater: updater, container: container)
+                        Snapshot.start(app: app, themes: themes, layouts: layouts, designs: designs, folds: folds, updater: updater, container: container)
                         return
                     }
                     updater.prepareToQuit = { [container, app] in

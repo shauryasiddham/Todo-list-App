@@ -144,6 +144,14 @@ final class AppState {
         withAnimation(.tidal) { detailTaskID = nil }
     }
 
+    /// Closes and deselects tasks that are about to be folded away.
+    func letGo(of tasks: [TaskItem]) {
+        let ids = Set(tasks.map(\.persistentModelID))
+        if let id = detailTaskID, ids.contains(id) { closeTask() }
+        if let id = selectedTaskID, ids.contains(id) { selectedTaskID = nil }
+        if let id = hoveredTaskID, ids.contains(id) { hoveredTaskID = nil }
+    }
+
     /// Shows a task from outside its list, e.g. from a notification.
     func reveal(_ task: TaskItem) {
         if let project = task.project {

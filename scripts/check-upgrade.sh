@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 [[ "${CI:-}" == "true" ]] || { echo "Only runs on CI."; exit 1; }
 
 DATA="$HOME/Library/Application Support/Tidal"
-for FROM in 2.2.0 3.0.0; do
+for FROM in 2.2.0 3.0.0 3.1.0; do
 echo "== from $FROM"
 OLD="$(mktemp -d)"
 curl -fsSL -o "$OLD/Tidal.zip" "https://github.com/shauryasiddham/Todo-list-App/releases/download/v$FROM/Tidal.zip"
@@ -25,6 +25,8 @@ for _ in $(seq 40); do [[ -e "$DATA/Import/a.json" ]] || break; sleep 1; done
 sleep 4
 kill "$PID" || true
 wait "$PID" 2>/dev/null || true
+# As if the section had been closed in the old version.
+sqlite3 "$DATA/Tidal2.store" "UPDATE ZTASKSECTION SET ZISCOLLAPSED = 1 WHERE ZNAME = 'Family'; SELECT changes();" | grep -qx 1
 
 ls -la "$DATA"
 if ! build/Tidal.app/Contents/MacOS/Tidal --check-store > "$OLD/out.txt" 2> "$OLD/err.txt"; then
@@ -49,5 +51,6 @@ grep -q "^tasks: 3$" <<<"$OUT"
 grep -q "^Maths worksheet | School | p2 | 2030-12-0[45]T.* | false | - | From Mr Tan | automatic$" <<<"$OUT"
 grep -q "^Call Grandma | Personal | p1 | .* | true | every sun |  | automatic$" <<<"$OUT"
 grep -q "^Plan the trip | Inbox | p4 | - | false | - |  | automatic$" <<<"$OUT"
+grep -q "^section: Family | Personal | closed$" <<<"$OUT"
 echo "✓ A $FROM database opens with every task intact"
 done

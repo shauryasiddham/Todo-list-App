@@ -23,12 +23,14 @@ final class DesignPrefsTests: XCTestCase {
     func testResettingEveryGroupRestoresTheStart() {
         var d = DesignPrefs.bold
         d.reset(.sections)
-        XCTAssertEqual(d.sectionFill, DesignPrefs.panels.sectionFill)
+        XCTAssertEqual(d.sectionFill, DesignPrefs.standard.sectionFill)
+        XCTAssertEqual(d.sectionStyle, .none)
         XCTAssertEqual(d.cardBorder, DesignPrefs.bold.cardBorder)
         for group in DesignPrefs.Group.allCases { d.reset(group) }
+        XCTAssertEqual(d, .standard)
+        XCTAssertEqual(d, .open, "Open is the standard design")
+        for group in DesignPrefs.Group.allCases { d.reset(group, to: .panels) }
         XCTAssertEqual(d, .panels)
-        for group in DesignPrefs.Group.allCases { d.reset(group, to: .open) }
-        XCTAssertEqual(d, .open)
     }
 
     func testContrast() {

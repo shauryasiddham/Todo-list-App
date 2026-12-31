@@ -7,6 +7,7 @@ struct ProjectPage: View {
     @Bindable var project: Project
 
     @Environment(AppState.self) private var app
+    @Environment(FoldStore.self) private var folds
     @Environment(\.modelContext) private var context
     @Environment(\.palette) private var p
     @Environment(\.layout) private var layout
@@ -45,7 +46,7 @@ struct ProjectPage: View {
                 }
             }
         }
-        .walks(loose + sections.filter { !$0.isCollapsed || isBoard }.flatMap { bySection[$0.persistentModelID] ?? [] }, in: app)
+        .walks((hidesLoose(sections) && !isBoard ? [] : loose) + sections.filter { !$0.isCollapsed || isBoard }.flatMap { bySection[$0.persistentModelID] ?? [] }, in: app)
     }
 
     private var section: TaskSection? {
@@ -55,8 +56,20 @@ struct ProjectPage: View {
     private var defaults: ComposerDefaults { ComposerDefaults(project: project, section: section) }
 
     private func announce(_ task: TaskItem) {
-        if task.project != project { app.say("Added to \(task.project?.name ?? "Inbox").") }
+        guard task.project == project else { return app.say("Added to \(task.project?.name ?? "Inbox").") }
+        // A new task should never land out of sight.
+        if let section = task.section {
+            if section.isCollapsed { withAnimation(.tidal) { section.isCollapsed = false } }
+        } else {
+            folds.open(looseKey)
+        }
     }
+
+    private var looseKey: String { "project.\(project.uuid.uuidString).none" }
+
+    /// Tasks outside any section get a heading once there's something to tell them apart from.
+    private func headsLoose(_ sections: [TaskSection]) -> Bool { !sections.isEmpty || p.design.sectionStyle != .none }
+    private func hidesLoose(_ sections: [TaskSection]) -> Bool { headsLoose(sections) && folds.isClosed(looseKey) }
 
     // MARK: Header
 
@@ -86,16 +99,17 @@ struct ProjectPage: View {
     @ViewBuilder
     private func list(_ sections: [TaskSection], _ loose: [TaskItem], _ bySection: [PersistentIdentifier?: [TaskItem]]) -> some View {
         if !loose.isEmpty {
-            let headed = p.design.sectionStyle != .none
+            let headed = headsLoose(sections)
             if headed {
-                GroupHeading(title: sections.isEmpty ? "Tasks" : "No section", count: loose.count)
+                GroupHeading(title: sections.isEmpty ? "Tasks" : "No section", count: loose.count,
+                             fold: folds.fold(looseKey, hiding: loose, in: app))
             } else {
                 Color.clear.frame(height: 24)
             }
-            CardStack(tasks: loose, place: .project, inSection: headed)
+            if !hidesLoose(sections) { CardStack(tasks: loose, place: .project, inSection: headed) }
         }
         ForEach(sections) { section in
-            SectionHeading(section: section, count: bySection[section.persistentModelID]?.count ?? 0)
+            SectionHeading(section: section, tasks: bySection[section.persistentModelID] ?? [])
             if !section.isCollapsed {
                 CardStack(tasks: bySection[section.persistentModelID] ?? [], place: .project)
             }
@@ -121,7 +135,7 @@ struct ProjectPage: View {
     private func lane(_ section: TaskSection?, _ tasks: [TaskItem]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let section {
-                SectionHeading(section: section, count: tasks.count, collapses: false, isLane: true)
+                SectionHeading(section: section, tasks: tasks, collapses: false, isLane: true)
             } else {
                 GroupHeading(title: "No section", count: tasks.count, isLane: true)
             }
@@ -193,10 +207,10 @@ struct ProjectMenuItems: View {
     }
 }
 
-/// A section's name. Click to fold, double-click to rename.
+/// A section's name. Click it or its arrow to fold, double-click to rename.
 struct SectionHeading: View {
     @Bindable var section: TaskSection
-    let count: Int
+    let tasks: [TaskItem]
     var collapses = true
     /// A board column always continues below its heading.
     var isLane = false
@@ -207,17 +221,26 @@ struct SectionHeading: View {
     @FocusState private var naming: Bool
     @State private var hovering = false
 
-    init(section: TaskSection, count: Int, collapses: Bool = true, isLane: Bool = false) {
+    init(section: TaskSection, tasks: [TaskItem], collapses: Bool = true, isLane: Bool = false) {
         self.section = section
-        self.count = count
+        self.tasks = tasks
         self.collapses = collapses
         self.isLane = isLane
     }
 
+    private var count: Int { tasks.count }
+    private var isClosed: Bool { collapses && section.isCollapsed && count > 0 }
     private var isRenaming: Bool { app.renamingSectionID == section.persistentModelID }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            if collapses {
+                // An empty section keeps the space, so every name lines up.
+                FoldArrow(name: section.name, fold: Fold(isClosed: isClosed, toggle: fold))
+                    .opacity(count > 0 ? 1 : 0)
+                    .allowsHitTesting(count > 0)
+                    .accessibilityHidden(count == 0)
+            }
             if isRenaming {
                 TextField("Section name", text: $section.name)
                     .textFieldStyle(.plain)
@@ -233,7 +256,7 @@ struct SectionHeading: View {
                     .foregroundStyle(p.text)
                     .onTapGesture(count: 2) { app.renamingSectionID = section.persistentModelID }
                     .onTapGesture { fold() }
-                if collapses && section.isCollapsed && !p.design.showCount { Text("\(count)").font(p.body(13)).foregroundStyle(p.quiet) }
+                if isClosed { FoldedCount(count: count) }
             }
             Spacer(minLength: 4)
             HStack(spacing: 12) {
@@ -255,24 +278,30 @@ struct SectionHeading: View {
             .opacity(hovering ? 1 : 0)
             SectionCount(count: count)
         }
-        .modifier(SectionTop(alone: !isLane && (count == 0 || section.isCollapsed)))
+        .modifier(SectionTop(alone: !isLane && (count == 0 || isClosed)))
         .onHover { hovering = $0 }
         .animation(Motion.standard, value: hovering)
-        .modifier(TaskDrop { TaskOps.move($0, to: section.project, section: section, in: context) })
+        .modifier(TaskDrop(action: drop))
         .contextMenu { items }
     }
 
     @ViewBuilder
     private var items: some View {
         Button("Rename") { app.renamingSectionID = section.persistentModelID }
-        if collapses { Button(section.isCollapsed ? "Show tasks" : "Hide tasks") { fold() } }
         Divider()
         Button("Delete section, keep tasks", role: .destructive) { withAnimation(.tidal) { context.delete(section) } }
     }
 
     private func fold() {
-        guard collapses else { return }
+        guard collapses, count > 0 else { return }
+        if !section.isCollapsed { app.letGo(of: tasks) }
         withAnimation(.tidal) { section.isCollapsed.toggle() }
+    }
+
+    private func drop(_ ids: [String]) -> Bool {
+        guard TaskOps.move(ids, to: section.project, section: section, in: context) else { return false }
+        if collapses && section.isCollapsed { withAnimation(.tidal) { section.isCollapsed = false } }
+        return true
     }
 
     private func finishNaming() {

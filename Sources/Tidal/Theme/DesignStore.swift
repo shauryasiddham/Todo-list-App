@@ -47,7 +47,7 @@ final class DesignStore {
         func load<T: Decodable>(_ key: String) -> T? {
             UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
         }
-        prefs = Snapshot.isRequested ? .panels : (load(Self.prefsKey) ?? .panels)
+        prefs = Snapshot.isRequested ? .standard : (load(Self.prefsKey) ?? .standard)
         styles = Snapshot.isRequested ? [] : (load(Self.stylesKey) ?? [])
     }
 

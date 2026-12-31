@@ -20,7 +20,7 @@ struct DesignSettings: View {
                 sidebar
                 page
                 Section {
-                    Button("Reset everything") { store.apply(.panels) }.disabled(store.start == .panels)
+                    Button("Reset everything") { store.apply(.standard) }.disabled(store.prefs == .standard)
                 }
             }
             .formStyle(.grouped)

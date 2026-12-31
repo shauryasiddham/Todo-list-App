@@ -19,7 +19,7 @@ enum Snapshot {
     private static var started = false
 
     static func start(app: AppState, themes: ThemeStore, layouts: LayoutStore, designs: DesignStore,
-                      updater: Updater, container: ModelContainer) {
+                      folds: FoldStore, updater: Updater, container: ModelContainer) {
         guard !started else { return }
         started = true
         Task {
@@ -28,7 +28,7 @@ enum Snapshot {
                 exit(0)
             }
             checkReadability()
-            await run(app: app, themes: themes, designs: designs, container: container) {
+            await run(app: app, themes: themes, designs: designs, folds: folds, container: container) {
                 AnyView(SettingsView()
                     .environment(app).environment(themes).environment(layouts).environment(designs).environment(updater)
                     .modelContainer(container))
@@ -65,7 +65,7 @@ enum Snapshot {
         print(String(format: "stress: readability worst %.2f of %d pairs%@", worst, count, worst < 4.49 ? " FAILED" : ""))
     }
 
-    private static func run(app: AppState, themes: ThemeStore, designs: DesignStore, container: ModelContainer,
+    private static func run(app: AppState, themes: ThemeStore, designs: DesignStore, folds: FoldStore, container: ModelContainer,
                             settings: () -> AnyView) async {
         let context = container.mainContext
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -133,8 +133,9 @@ enum Snapshot {
             await shoot(advanced, "advanced-design-\(mode.rawValue)", wait: 1.5)
             advanced.close()
         }
-        designs.prefs = .panels
         themes.look = .clay
+        await photographFolds(app: app, themes: themes, designs: designs, folds: folds, school: school, window: window)
+        designs.prefs = .standard
         themes.appearance = .light
         app.go(.today)
         if let physics = task("Finish the physics") {
@@ -192,6 +193,7 @@ enum Snapshot {
         await shoot(window, "custom-theme")
         themes.look = .clay
         await checkKeys(app: app, window: window)
+        await checkFolds(app: app, folds: folds, school: school, window: window)
         SampleData.stress(count: 1000, in: context)
         let clock = ContinuousClock()
         let begun = clock.now
@@ -254,6 +256,77 @@ enum Snapshot {
         }
         times.sort()
         print(String(format: "stress: %@ scroll step median %.1f ms, 95th %.1f ms, worst %.1f ms", name, times[120], times[228], times[239]))
+    }
+
+    /// Groups open and closed, in every starting point.
+    private static func photographFolds(app: AppState, themes: ThemeStore, designs: DesignStore, folds: FoldStore,
+                                        school: Project, window: NSWindow) async {
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now)) ?? .now
+        let later = school.sortedSections.last
+        let keys = ["today.earlier", FoldKeys.day("upcoming", tomorrow)]
+        for key in keys { folds.close(key) }
+        later?.isCollapsed = true
+        for start in DesignStart.allCases {
+            designs.prefs = start.prefs
+            for mode in [Theme.Appearance.light, .dark] {
+                themes.appearance = mode
+                for (name, place) in [("today", Destination.today), ("upcoming", .upcoming), ("project", .project(school.persistentModelID))] {
+                    app.go(place)
+                    await shoot(window, "folds-\(start.rawValue)-\(name)-\(mode.rawValue)", wait: 0.7)
+                }
+            }
+        }
+        for key in keys { folds.open(key) }
+        later?.isCollapsed = false
+    }
+
+    /// Presses the real arrows, the way VoiceOver does.
+    private static func checkFolds(app: AppState, folds: FoldStore, school: Project, window: NSWindow) async {
+        var results: [String] = []
+        func expect(_ name: String, _ ok: Bool) { results.append("\(name) \(ok ? "ok" : "FAILED")") }
+        func press(_ label: String) async -> Bool {
+            let done = arrow(label, in: window.contentView, depth: 0)?.accessibilityPerformPress() ?? false
+            await pause(0.7)
+            return done
+        }
+        app.go(.today)
+        await pause(0.8)
+        let all = app.visibleTaskIDs
+        app.detailTaskID = all.first
+        app.selectedTaskID = all.first
+        expect("arrow pressed", await press("Earlier"))
+        expect("closing hides the task", app.visibleTaskIDs == Array(all.dropFirst()))
+        expect("closing lets go of it", app.detailTaskID == nil && app.selectedTaskID == nil)
+        expect("arrow pressed again", await press("Earlier"))
+        expect("opening brings it back", app.visibleTaskIDs == all)
+        folds.close("today.today")
+        await pause(0.5)
+        expect("today closes", app.visibleTaskIDs.count == 1)
+        app.inlineComposerTick += 1
+        await pause(0.6)
+        for ch in "Water the plants" { type(ch, in: window) }
+        (window.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        await pause(0.8)
+        expect("adding a task opens it", !folds.isClosed("today.today") && app.visibleTaskIDs.count == all.count + 1)
+        window.makeFirstResponder(nil)
+        app.go(.project(school.persistentModelID))
+        await pause(0.8)
+        let before = app.visibleTaskIDs.count
+        expect("section arrow pressed", await press("Later"))
+        expect("section closes", school.sortedSections.last?.isCollapsed == true && app.visibleTaskIDs.count < before)
+        school.sortedSections.last?.isCollapsed = false
+        print("stress: arrows: " + results.joined(separator: ", "))
+    }
+
+    /// Finds a group's arrow among what the window tells VoiceOver.
+    private static func arrow(_ label: String, in element: Any?, depth: Int) -> NSAccessibilityProtocol? {
+        guard depth < 40, let element = element as? NSAccessibilityProtocol else { return nil }
+        if element.accessibilityRole() == .button, element.accessibilityLabel() == label,
+           ["open", "closed"].contains(element.accessibilityValue() as? String ?? "") { return element }
+        for child in element.accessibilityChildren() ?? [] {
+            if let found = arrow(label, in: child, depth: depth + 1) { return found }
+        }
+        return nil
     }
 
     private static func checkKeys(app: AppState, window: NSWindow) async {
@@ -392,6 +465,9 @@ enum StoreCheck {
         for t in tasks {
             let due = t.dueDate.map { $0.formatted(.iso8601) } ?? "-"
             print("\(t.title) | \(t.project?.name ?? "-") | p\(t.priority) | \(due) | \(t.hasTime) | \(t.recurrenceText ?? "-") | \(t.notes) | \(t.reminder)")
+        }
+        for s in (try? context.fetch(FetchDescriptor<TaskSection>())) ?? [] {
+            print("section: \(s.name) | \(s.project?.name ?? "-") | \(s.isCollapsed ? "closed" : "open")")
         }
         withExtendedLifetime(container) {}
         exit(0)

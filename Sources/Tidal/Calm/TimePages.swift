@@ -6,6 +6,7 @@ struct TodayPage: View {
     let today: Date
 
     @Environment(AppState.self) private var app
+    @Environment(FoldStore.self) private var folds
     @Environment(\.palette) private var p
     @Query private var tasks: [TaskItem]
     @Query private var soon: [TaskItem]
@@ -30,6 +31,9 @@ struct TodayPage: View {
             .sorted { ($0.dueDate ?? today, $0.sortIndex) < ($1.dueDate ?? today, $1.sortIndex) }
         let now = shown.filter { ($0.dueDate ?? today) >= today }
         let later = soon.filter(app.isVisible).count
+        // A list with nothing to tell it apart from needs no heading, so it can't be closed either.
+        let headed = !earlier.isEmpty || p.design.sectionStyle != .none
+        let hidesEarlier = folds.isClosed(Self.earlierKey), hidesNow = headed && folds.isClosed(Self.todayKey)
 
         Page {
             TimelineView(.everyMinute) { context in
@@ -42,12 +46,15 @@ struct TodayPage: View {
 
             if !earlier.isEmpty {
                 earlierHeading(earlier)
-                CardStack(tasks: earlier, place: .today)
+                if !hidesEarlier { CardStack(tasks: earlier, place: .today) }
             }
             if !now.isEmpty {
-                let headed = !earlier.isEmpty || p.design.sectionStyle != .none
-                if headed { GroupHeading(title: "Today", count: now.count) } else { Color.clear.frame(height: 24) }
-                CardStack(tasks: now, place: .today, inSection: headed)
+                if headed {
+                    GroupHeading(title: "Today", count: now.count, fold: folds.fold(Self.todayKey, hiding: now, in: app))
+                } else {
+                    Color.clear.frame(height: 24)
+                }
+                if !hidesNow { CardStack(tasks: now, place: .today, inSection: headed) }
             }
             if shown.isEmpty {
                 EmptyNote(title: "That’s everything for today.", message: "Tomorrow’s tasks are in Upcoming.")
@@ -59,11 +66,13 @@ struct TodayPage: View {
                     .padding(.top, 20)
             }
         }
-        .walks(earlier + now, in: app)
+        .walks((hidesEarlier ? [] : earlier) + (hidesNow ? [] : now), in: app)
     }
 
+    private static let earlierKey = "today.earlier", todayKey = "today.today"
+
     private func earlierHeading(_ tasks: [TaskItem]) -> some View {
-        GroupHeading(title: "Earlier", count: tasks.count) {
+        GroupHeading(title: "Earlier", count: tasks.count, fold: folds.fold(Self.earlierKey, hiding: tasks, in: app)) {
             Button("Move to today") { moveToToday(tasks) }
                 .buttonStyle(QuietButton())
                 .font(p.body(13))
@@ -73,6 +82,7 @@ struct TodayPage: View {
 
     private func moveToToday(_ tasks: [TaskItem]) {
         let before = tasks.map { ($0, $0.dueDate) }
+        folds.open(Self.todayKey)
         for task in tasks { TaskOps.schedule(task, today) }
         app.say("Moved to today.") {
             withAnimation(.tidal) { for (task, date) in before { task.dueDate = date } }
@@ -81,7 +91,10 @@ struct TodayPage: View {
 
     private func announce(_ task: TaskItem) {
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today) ?? today
-        if let due = task.dueDate, due < tomorrow { return }
+        if let due = task.dueDate, due < tomorrow {
+            folds.open(due < today ? Self.earlierKey : Self.todayKey)
+            return
+        }
         app.say("Added to \(task.dueDate.map { DueFormatter.shared.dayLabel(for: $0) } ?? task.project?.name ?? "Inbox").")
     }
 
@@ -99,6 +112,7 @@ struct UpcomingPage: View {
     let today: Date
 
     @Environment(AppState.self) private var app
+    @Environment(FoldStore.self) private var folds
     @Environment(\.modelContext) private var context
     @Environment(\.palette) private var p
     @Query private var tasks: [TaskItem]
@@ -120,33 +134,50 @@ struct UpcomingPage: View {
         let ahead = shown.filter { ($0.dueDate ?? today) >= today }
         let days = Dictionary(grouping: ahead) { calendar.startOfDay(for: $0.dueDate ?? today) }
         let order = days.keys.sorted()
+        let closed = Set(order.filter { folds.isClosed(Self.key($0)) })
+        let hidesEarlier = folds.isClosed(Self.earlierKey)
 
         ScrollViewReader { proxy in
             Page {
                 PageTitle("Upcoming")
                 week(busy: Set(order), proxy: proxy).padding(.top, 20)
                 PageInput(placeholder: "Add a task", defaults: ComposerDefaults(dueDate: app.composerDay ?? tomorrow),
-                          focusTick: app.inlineComposerTick)
+                          focusTick: app.inlineComposerTick, onAdd: openGroup)
                     .padding(.top, 20)
                     .padding(.bottom, 4)
 
                 if !earlier.isEmpty {
-                    GroupHeading(title: "Earlier", count: earlier.count)
-                    CardStack(tasks: earlier, place: .upcoming)
+                    GroupHeading(title: "Earlier", count: earlier.count, fold: folds.fold(Self.earlierKey, hiding: earlier, in: app))
+                    if !hidesEarlier { CardStack(tasks: earlier, place: .upcoming) }
                 }
                 ForEach(order, id: \.self) { day in
                     GroupHeading(title: DueFormatter.shared.dayLabel(for: day, now: today), detail: detail(day), strong: true,
-                                 count: days[day]?.count ?? 0)
-                        .modifier(TaskDrop { TaskOps.reschedule($0, to: day, in: context) })
+                                 count: days[day]?.count ?? 0, fold: folds.fold(Self.key(day), hiding: days[day] ?? [], in: app))
+                        .modifier(TaskDrop { drop($0, on: day) })
                         .id(day)
-                    CardStack(tasks: days[day] ?? [], place: .upcoming)
+                    if !closed.contains(day) { CardStack(tasks: days[day] ?? [], place: .upcoming) }
                 }
                 if shown.isEmpty {
                     EmptyNote(title: "Nothing planned yet.", message: "Try “Dentist next tue 3pm” above.")
                 }
             }
         }
-        .walks(earlier + order.flatMap { days[$0] ?? [] }, in: app)
+        .walks((hidesEarlier ? [] : earlier) + order.filter { !closed.contains($0) }.flatMap { days[$0] ?? [] }, in: app)
+    }
+
+    private static let earlierKey = "upcoming.earlier"
+    private static func key(_ day: Date) -> String { FoldKeys.day("upcoming", day) }
+
+    private func drop(_ ids: [String], on day: Date) -> Bool {
+        guard TaskOps.reschedule(ids, to: day, in: context) else { return false }
+        folds.open(Self.key(day))
+        return true
+    }
+
+    /// A new task should never land out of sight.
+    private func openGroup(for task: TaskItem) {
+        guard let due = task.dueDate else { return }
+        folds.open(due < today ? Self.earlierKey : Self.key(due))
     }
 
     private var tomorrow: Date { Calendar.current.date(byAdding: .day, value: 1, to: today) ?? today }
@@ -169,7 +200,7 @@ struct UpcomingPage: View {
                         if busy.contains(day) { proxy.scrollTo(day, anchor: .center) }
                     }
                 }
-                .modifier(TaskDrop(radius: 12) { TaskOps.reschedule($0, to: day, in: context) })
+                .modifier(TaskDrop(radius: 12) { drop($0, on: day) })
             }
             pager("chevron.right", "Later week", enabled: weekOffset < 51) { weekOffset += 1 }
         }
@@ -220,6 +251,7 @@ private struct WeekDay: View {
 
 struct CompletedPage: View {
     @Environment(AppState.self) private var app
+    @Environment(FoldStore.self) private var folds
     @Query private var tasks: [TaskItem]
 
     init() {
@@ -234,18 +266,20 @@ struct CompletedPage: View {
         let shown = tasks.filter(app.isVisible)
         let days = Dictionary(grouping: shown) { Calendar.current.startOfDay(for: $0.completedAt ?? .distantPast) }
         let order = days.keys.sorted(by: >)
+        let closed = Set(order.filter { folds.isClosed(FoldKeys.day("completed", $0)) })
 
         Page {
             PageTitle("Completed")
             ForEach(order, id: \.self) { day in
-                GroupHeading(title: DueFormatter.shared.dayLabel(for: day), count: days[day]?.count ?? 0)
-                CardStack(tasks: days[day] ?? [], place: .completed)
+                GroupHeading(title: DueFormatter.shared.dayLabel(for: day), count: days[day]?.count ?? 0,
+                             fold: folds.fold(FoldKeys.day("completed", day), hiding: days[day] ?? [], in: app))
+                if !closed.contains(day) { CardStack(tasks: days[day] ?? [], place: .completed) }
             }
             if shown.isEmpty {
                 EmptyNote(title: "Nothing yet.", message: "Finished tasks rest here.")
             }
         }
-        .walks(order.flatMap { days[$0] ?? [] }, in: app)
+        .walks(order.filter { !closed.contains($0) }.flatMap { days[$0] ?? [] }, in: app)
     }
 }
 

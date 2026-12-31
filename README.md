@@ -34,6 +34,7 @@ Change the hours in Settings, or pick **Remind me** on any task. Notifications h
 
 ### Everything else
 - **Today, Upcoming, Inbox, Completed**, and projects with sub-projects, sections, list and board views.
+- An arrow on every section and day shows or hides its tasks, and Tidal remembers what you closed.
 - Sub-tasks, notes, comments, priorities and repeating tasks.
 - Karma, streaks and a daily goal.
 - Drag tasks onto days, projects or sections. Drag projects to reorder; hold ⌥ while dropping to nest one.
@@ -62,7 +63,7 @@ There are 12 ready-made projects:
 Each comes with sections, recurring tasks and sub-task checklists. Pick one, rename it, choose a colour, and go.
 
 ### Make it yours
-Start from **Panels** (divided sections, the default), **Open** (just cards on a page) or **Bold**. Then fine-tune it in
+Start from **Open** (just cards on a page, the default), **Panels** (divided sections) or **Bold**. Then fine-tune it in
 **Settings → Advanced… → Design**, with a live preview:
 
 - **Sections:** none, line, panel or outlined; background, border, corners, spacing, header strip and task count.

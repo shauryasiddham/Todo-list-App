@@ -105,7 +105,10 @@ public struct DesignPrefs: Codable, Equatable, Sendable {
 
     // MARK: Starting points
 
-    /// Sections as panels: the way 3.1 opens.
+    /// How Tidal looks until you choose otherwise, and what resetting returns to.
+    public static let standard = open
+
+    /// Sections as panels.
     public static let panels = DesignPrefs()
 
     /// Tidal 3.0: nothing but cards on a page.
@@ -151,7 +154,7 @@ public struct DesignPrefs: Codable, Equatable, Sendable {
     public enum Group: CaseIterable, Sendable { case sections, highlights, cards, sidebar, page }
 
     /// Puts one group back to how `other` has it.
-    public mutating func reset(_ group: Group, to other: DesignPrefs = .panels) {
+    public mutating func reset(_ group: Group, to other: DesignPrefs = .standard) {
         switch group {
         case .sections:
             sectionStyle = other.sectionStyle
